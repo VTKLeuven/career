@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CalendarClock, Info, MapPin, ScanLine, Sparkles, Wine } from "lucide-react";
 import { getUserFromCookies } from "@/lib/auth-server";
-import { loadCompanyDashboard, DRINK_ORDERING_EVENT_ID } from "@/lib/company-dashboard-data";
+import { loadCompanyDashboard } from "@/lib/company-dashboard-data";
 import { getBoothIdForCompany, getBoothWithCompany } from "@/lib/repos/booths";
 import { isDevEnvironment } from "@/lib/dev-environment";
 import { eventZoneToday, isDuringEvent } from "@/lib/utils/events";
@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Event" };
 export default async function CompanyEventPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
   const user = await getUserFromCookies();
-  const { company, managedEvents, orderingEnabled } = await loadCompanyDashboard(user);
+  const { company, managedEvents, orderingEventId } = await loadCompanyDashboard(user);
   // Only the company's own events: loadCompanyDashboard() already limits it.
   const managed = managedEvents.find((m) => m.event.id === decodeURIComponent(eventId));
   if (!company || !managed) notFound();
@@ -98,7 +98,8 @@ export default async function CompanyEventPage({ params }: { params: Promise<{ e
             caption="Who is coming to your booth when"
           />
         )}
-        {event.id === DRINK_ORDERING_EVENT_ID && orderingEnabled && (
+        {/* Only the event drink ordering is open for (admin ordering settings). */}
+        {event.id === orderingEventId && (
           <MRow href="/dashboard/order-drinks" icon={Wine} title="Order drinks" caption="Delivered to your booth" />
         )}
         <MRow

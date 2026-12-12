@@ -13,7 +13,6 @@ import { isDuringEvent, type EventWithStatus } from '@/lib/utils/events';
 import { formatDateTimeBE } from '@/lib/date-utils';
 
 import type { ManagedEvent } from "@/lib/company-dashboard-data";
-import { DRINK_ORDERING_EVENT_ID } from "@/lib/company-dashboard-data-shared";
 export type { ManagedEvent };
 
 /**
@@ -34,11 +33,12 @@ function useDuringEvent(event: CareerEvent): boolean {
 export function DashboardHome({
   managedEvents,
   upcomingEvents,
-  orderingEnabled,
+  orderingEventId,
 }: {
   managedEvents: ManagedEvent[];
   upcomingEvents: EventWithStatus[];
-  orderingEnabled: boolean;
+  /** The event drink ordering is open for, with a booth for the company. */
+  orderingEventId: string | null;
 }) {
   return (
     <div className="w-full gap-4 flex flex-col">
@@ -54,7 +54,7 @@ export function DashboardHome({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {managedEvents.map((managed) => (
-            <ManageEventCard key={managed.event.id ?? managed.event.name} managed={managed} orderingEnabled={orderingEnabled} />
+            <ManageEventCard key={managed.event.id ?? managed.event.name} managed={managed} orderingEventId={orderingEventId} />
           ))}
         </div>
       )}
@@ -84,7 +84,7 @@ export function DashboardHome({
   );
 }
 
-function ManageEventCard({ managed, orderingEnabled }: { managed: ManagedEvent; orderingEnabled: boolean }) {
+function ManageEventCard({ managed, orderingEventId }: { managed: ManagedEvent; orderingEventId: string | null }) {
   const { event, forms, completedFormIds, hasMatchingSoftware, matchingSoftwareCompleted, hasSchedules, hasStudentSchedulesAccess } = managed;
   const hours = [event.start_hour, event.end_hour].filter(Boolean).join(" – ");
   const scansUrl = `/dashboard/scans/event/${encodeURIComponent(event.name)}`;
@@ -178,8 +178,8 @@ function ManageEventCard({ managed, orderingEnabled }: { managed: ManagedEvent; 
               </Button>
             )}
 
-            {/* Order Drinks Button - only for event 4a1b38c1 (Career Day) when order system is open */}
-            {event.id === DRINK_ORDERING_EVENT_ID && orderingEnabled && (
+            {/* Order Drinks Button - only for the event drink ordering is open for (admin ordering settings) */}
+            {event.id === orderingEventId && (
               <Button asChild variant="outline" className="w-full justify-center" size="sm">
                 <Link href="/dashboard/order-drinks" className="flex items-center gap-2">
                   <Wine className="h-4 w-4" />

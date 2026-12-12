@@ -35,7 +35,6 @@ export type CompanyDashboard = {
   events: CareerEvent[];
   company: Company | null;
   managedEvents: ManagedEvent[];
-  orderingEnabled: boolean;
   /**
    * The event drink ordering is open for (the ordering settings' active
    * event), when it is open and the company has a booth there; else null.
@@ -68,7 +67,6 @@ export async function loadCompanyDashboard(user: AppUser | undefined): Promise<C
     events,
     company,
     managedEvents,
-    orderingEnabled: !!ordering?.enabled && !!ordering.boothId,
     orderingEventId: ordering?.enabled && ordering.boothId ? orderingSettings.activeEventId : null,
   };
 }
@@ -116,5 +114,3 @@ async function loadManagedEvent(event: CareerEvent, company: Company): Promise<M
     hasStudentSchedulesAccess: hasGrant(company, "student_schedules"),
   };
 }
-
-export { DRINK_ORDERING_EVENT_ID } from "./company-dashboard-data-shared";

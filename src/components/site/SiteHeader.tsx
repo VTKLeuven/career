@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter, usePathname } from "next/navigation"
-import { ChevronDown, ChevronRight, LogOut, User, UserCog, Bell, Star, CalendarCheck, Ticket } from "lucide-react"
+import { ChevronDown, ChevronRight, LogOut, User, UserCog, Bell, Star, CalendarCheck, Building2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -24,6 +24,7 @@ import {
   type HeaderCompanyRep as CompanyRep,
   type HeaderStudent as Student,
 } from "@/components/site/header-session"
+import { useStudentTabs } from "@/components/mobile/student-tabs-context"
 
 /**
  * The public site header.
@@ -105,6 +106,10 @@ export function SiteHeader({
   // Resolved by the site layout on the server, so the first paint already
   // shows the right buttons; the checks below only keep it current.
   const initialSession = useHeaderSession()
+  // A signed-in student's bottom tab bar (phones): what it holds leaves the
+  // phone header, so a link is in one place or the other.
+  const tabs = useStudentTabs()
+  const inTabBar = new Set<string>(tabs.active ? tabs.eventTabs.map((t) => t.key) : [])
   const [companyRep, setCompanyRep] = React.useState<CompanyRep | null>(initialSession?.companyRep ?? null)
   const [student, setStudent] = React.useState<Student | null>(initialSession?.student ?? null)
   // Loaded by the site layout; fetched here only outside it.
@@ -354,9 +359,11 @@ export function SiteHeader({
           {/* Mobile nav: scrolls sideways when the links don't fit (an event page
               can carry five), so the menu button stays on screen. */}
           <nav ref={mobileNavRef} className="md:hidden flex items-center gap-1.5 overflow-x-auto flex-1 min-w-0 scrollbar-hide">
-            <Link href="/" className={linkClass(true, isCurrent("/"))} aria-current={isCurrent("/") ? "page" : undefined}>
-              Home
-            </Link>
+            {!tabs.active && (
+              <Link href="/" className={linkClass(true, isCurrent("/"))} aria-current={isCurrent("/") ? "page" : undefined}>
+                Home
+              </Link>
+            )}
 
             {eventsMenuEnabled ? (
               FEATURED_EVENT_LINK ? (
@@ -378,14 +385,15 @@ export function SiteHeader({
             {/* Phones keep Home and Events in the strip (redesign: "the rest
                 moves into the menu"); an event page's own buttons stay, they
                 are what the page is for. */}
-            {(navItems ?? []).map((item) => renderNavItem(item, true))}
+            {(navItems ?? []).filter((item) => !inTabBar.has(item.key)).map((item) => renderNavItem(item, true))}
           </nav>
 
           <div className="ml-auto flex items-center gap-2 shrink-0">
             <AccountButtons companyRep={companyRep} student={student} router={router} />
             <PhoneAccountButtons
               companyRep={companyRep}
-              student={student}
+              student={tabs.active ? null : student}
+              hideLogin={tabs.active}
               dark={dark}
               onLogin={() => {
                 setMobileMenuOpen(false)
@@ -483,7 +491,8 @@ export function SiteHeader({
                   student={student}
                   router={router}
                   dark={dark}
-                  links={navItems ? DEFAULT_NAV : items}
+                  links={(navItems ? DEFAULT_NAV : items).filter((item) => !(tabs.active && tabs.jobs && item.key === "vacancies"))}
+                  studentTabs={tabs.active}
                   onSelectItem={(item) => {
                     setMobileMenuOpen(false)
                     item.onSelect?.()
@@ -688,17 +697,20 @@ function AccountButtons({ companyRep, student, router }: AccountProps) {
 /**
  * The account cluster on a phone, beside the menu button (redesign board
  * "Phone: one 'Log in' button"). Signed out it is a single "Log in" that asks
- * who you are; a student gets their ticket and their initials; a rep gets
+ * who you are; a student gets their initials; a rep gets
  * the way back to their dashboard.
  */
 function PhoneAccountButtons({
   companyRep,
   student,
+  hideLogin = false,
   dark,
   onLogin,
 }: {
   companyRep: CompanyRep | null
   student: Student | null
+  /** The student's tab bar is shown: its Me tab is the account button. */
+  hideLogin?: boolean
   dark: boolean
   onLogin: () => void
 }) {
@@ -707,22 +719,13 @@ function PhoneAccountButtons({
   if (student) {
     const initials = `${student.firstName?.[0] ?? ""}${student.lastName?.[0] ?? ""}`.toUpperCase() || "?"
     return (
-      <>
-        <Link
-          href="/student/ticket"
-          aria-label="My ticket"
-          className="md:hidden grid size-9 place-items-center rounded-full bg-vtk-yellow text-[#1f1a00]"
-        >
-          <Ticket className="size-4" aria-hidden />
-        </Link>
-        <Link
-          href="/student/account"
-          aria-label="My account"
-          className="md:hidden grid size-9 place-items-center rounded-full bg-vtk-blue text-[13px] font-semibold text-white"
-        >
-          {initials}
-        </Link>
-      </>
+      <Link
+        href="/student/account"
+        aria-label="My account"
+        className="md:hidden grid size-9 place-items-center rounded-full bg-vtk-blue text-[13px] font-semibold text-white"
+      >
+        {initials}
+      </Link>
     )
   }
   if (companyRep) {
@@ -732,6 +735,7 @@ function PhoneAccountButtons({
       </Link>
     )
   }
+  if (hideLogin) return null
   return (
     <button type="button" onClick={onLogin} className={`${pill} ${filled}`}>
       Log in
@@ -768,7 +772,7 @@ function LoginSheet({ onClose }: { onClose: () => void }) {
         <Link href="/student-login" onClick={onClose} className={`${choice} bg-vtk-blue text-white`}>
           <span className="flex-1">
             <span className="block text-[17px] font-semibold">I&apos;m a student</span>
-            <span className="block text-[13.5px] opacity-80">Your ticket, saved companies and CV</span>
+            <span className="block text-[13.5px] opacity-80">Your events, saved companies and CV</span>
           </span>
           <ChevronRight className="size-5" aria-hidden />
         </Link>
@@ -803,11 +807,14 @@ function MobileAccountButtons({
   router,
   dark,
   links,
+  studentTabs,
   onNavigate,
   onSelectItem,
 }: AccountProps & {
   dark: boolean
   links: SiteHeaderNavItem[]
+  /** The student's tab bar is shown: "My account" is its Me tab. */
+  studentTabs: boolean
   onNavigate: () => void
   /** For a page's own items that are actions, not links (the company page's "Discovery Stage"). */
   onSelectItem: (item: SiteHeaderNavItem) => void
@@ -861,13 +868,15 @@ function MobileAccountButtons({
         )}
         {student && (
           <>
-            <Link href="/student/ticket" className={row} onClick={onNavigate}>
-              <Ticket className={icon} aria-hidden />
-              My ticket
-            </Link>
-            <Link href="/student/account" className={row} onClick={onNavigate}>
-              <UserCog className={icon} aria-hidden />
-              My account
+            {!studentTabs && (
+              <Link href="/student/account" className={row} onClick={onNavigate}>
+                <UserCog className={icon} aria-hidden />
+                My account
+              </Link>
+            )}
+            <Link href="/student/companies" className={row} onClick={onNavigate}>
+              <Building2 className={icon} aria-hidden />
+              Companies
             </Link>
             <Link href="/student/liked-companies" className={row} onClick={onNavigate}>
               <Star className="size-4 shrink-0 fill-amber-300 text-amber-400" aria-hidden />

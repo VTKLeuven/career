@@ -5,6 +5,9 @@ import { loadPublicFloorplan } from "@/lib/floorplan-data"
 import { getStudentFromCookies } from "@/lib/auth-student"
 import { fetchMatchedCompanyIdsForEventAction } from "@/app/actions/matching-software"
 import { slugifyEventName } from "@/lib/utils/slugify"
+import { isDevEnvironment } from "@/lib/dev-environment"
+import { eventTabs } from "@/lib/event-features"
+import { RegisterEventTabs } from "@/components/mobile/student-tabs-context"
 import { FloorplanView } from "./floorplan-view"
 import { CompanyGuideView } from "./company-guide-view"
 import { MatchingSoftwareView } from "./matching-software-view"
@@ -47,6 +50,8 @@ export default async function EventSubPage({
   if (!page?.event) notFound()
 
   const eventSlug = page.event.series_key || slugifyEventName(page.event.name)
+  // Still in the event: its features stay in a student's tab bar.
+  const tabs = <RegisterEventTabs tabs={eventTabs(page, isDevEnvironment())} />
 
   if (subPage === "floorplan") {
     const [floorplan, matching] = await Promise.all([
@@ -59,30 +64,41 @@ export default async function EventSubPage({
     // it twice (RSC payload and an encoded data URL) in every response.
     const { svg: _svg, ...floorplanForPage } = floorplan
     return (
-      <FloorplanView
-        eventName={page.event.name}
-        eventSlug={eventSlug}
-        floorplan={floorplanForPage}
-        matching={matching}
-      />
+      <>
+        {tabs}
+        <FloorplanView
+          eventName={page.event.name}
+          eventSlug={eventSlug}
+          floorplan={floorplanForPage}
+          matching={matching}
+        />
+      </>
     )
   }
 
   if (subPage === "company-guide") {
     const guide = page.company_guide as string | { id?: string } | null | undefined
     const fileId = !guide ? null : typeof guide === "string" ? guide : guide.id ?? null
-    return <CompanyGuideView eventName={page.event.name} fileId={fileId} />
+    return (
+      <>
+        {tabs}
+        <CompanyGuideView eventName={page.event.name} fileId={fileId} />
+      </>
+    )
   }
 
   // matching-software
   const [student, { redirectTo }] = await Promise.all([getStudentFromCookies(), searchParams])
   return (
-    <MatchingSoftwareView
-      eventId={page.event.id}
-      eventName={page.event.name}
-      eventSlug={eventSlug}
-      studentId={student?.id ?? null}
-      redirectTo={typeof redirectTo === "string" ? redirectTo : null}
-    />
+    <>
+      {tabs}
+      <MatchingSoftwareView
+        eventId={page.event.id}
+        eventName={page.event.name}
+        eventSlug={eventSlug}
+        studentId={student?.id ?? null}
+        redirectTo={typeof redirectTo === "string" ? redirectTo : null}
+      />
+    </>
   )
 }

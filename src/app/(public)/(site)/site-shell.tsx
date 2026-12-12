@@ -8,7 +8,7 @@ import { StudentLikedCompaniesProvider } from '@/providers/StudentLikedCompanies
 import { HeaderEventsProvider, type HeaderEvent } from '@/components/site/header-events';
 import { HeaderSessionProvider, type HeaderSession } from '@/components/site/header-session';
 import { StudentTabBar } from '@/components/mobile/student-tab-bar';
-import { eventZoneToday } from '@/lib/utils/events';
+import { StudentTabsProvider } from '@/components/mobile/student-tabs-context';
 
 // Context to allow pages to opt-out of header padding if they have a banner
 // and to hide the layout header if they render their own
@@ -50,7 +50,7 @@ export function SiteShell({
 }: {
   headerEvents: HeaderEvent[]
   headerSession: HeaderSession
-  /** DEV_ENVIRONMENT, read on the server: the student tabs' Fair map and Jobs. */
+  /** DEV_ENVIRONMENT, read on the server: the student tabs' Jobs. */
   devEnvironment: boolean
   children: React.ReactNode
 }) {
@@ -59,13 +59,8 @@ export function SiteShell({
   const [darkHeaderFooter, setDarkHeaderFooter] = useState(false)
   const pathname = usePathname()
   const hideHeader = hideLayoutHeader || OWN_HEADER_PATHS.some((re) => re.test(pathname ?? ''))
-  // A signed-in student gets the app's bottom tabs on a phone. The fair map
-  // is the next published event's floorplan.
+  // A signed-in student gets the app's bottom tabs on a phone.
   const studentTabs = !!headerSession.student
-  const today = eventZoneToday()
-  const nextEvent = headerEvents
-    .filter((e) => e.href && typeof e.date === 'string' && e.date.slice(0, 10) >= today)
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)))[0]
   // simple shell without sidebar/header
   // Apply padding only if page doesn't have a banner and layout header is shown
   return (
@@ -73,6 +68,7 @@ export function SiteShell({
       <HeaderEventsProvider events={headerEvents}>
         <HeaderSessionProvider session={headerSession}>
           <StudentLikedCompaniesProvider>
+            <StudentTabsProvider active={studentTabs} jobs={devEnvironment}>
             <main
               className={`min-h-svh text-neutral-900 ${hasBanner || hideHeader ? '' : 'pt-28 md:pt-32'} ${darkHeaderFooter ? 'text-neutral-100' : 'bg-vtk-bg'} ${studentTabs ? 'max-md:pb-20' : ''}`}
               style={darkHeaderFooter ? { background: 'linear-gradient(135deg, var(--color-vtk-blue) 0%, var(--color-vtk-blue-dark) 50%, var(--color-vtk-blue-darker) 100%)' } : undefined}
@@ -82,13 +78,9 @@ export function SiteShell({
                 {children}
                 <Footer />
               </div>
-              {studentTabs && (
-                <StudentTabBar
-                  floorplanHref={nextEvent?.href ? `${nextEvent.href}/floorplan` : null}
-                  showGated={devEnvironment}
-                />
-              )}
+              {studentTabs && <StudentTabBar />}
             </main>
+            </StudentTabsProvider>
           </StudentLikedCompaniesProvider>
         </HeaderSessionProvider>
       </HeaderEventsProvider>

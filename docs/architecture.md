@@ -75,18 +75,27 @@ boards; the laptop and event-day boards are not built). Below `md`:
   initials. Staff keep the sidebar: there is no phone design for the admin.
   Each tab owns the older pages it leads to (`owns`), so an event's scans
   light Events and the settings pages light Company. The phone-first pages
-  are `/dashboard` (a to-do list, `mobile-home.tsx`; laptops keep the event
-  cards), `/dashboard/events`, `/dashboard/events/<id>` and
-  `/dashboard/company`. They read the same data as the dashboard, through
+  are `/dashboard`, `/dashboard/events`, `/dashboard/events/<id>` and
+  `/dashboard/company`. `/dashboard` (`company-home.tsx`) is the same on a
+  laptop: the to-do list and the events, with the company's contact person
+  at VTK (`companies.salesperson_id`, through `getCompanyContactPerson()`)
+  in a side column that opens a modal. Only an account without a company
+  still gets the older event cards (`dashboard-client.tsx`). They read the same data as the dashboard, through
   `loadCompanyDashboard()` in `src/lib/company-dashboard-data.ts`, so the
   to-do list and the event pages cannot disagree about what is done.
 - **Students** signed in on the public site get `StudentTabBar`
-  (`src/components/mobile/student-tab-bar.tsx`): Home · Fair map · Companies
-  · Jobs · Me. Fair map and Jobs follow the dev gate (decision 7). Companies
-  is `/student/companies` (the next fair's companies, public), Me is the top
-  of `/student/account`, and the header's ticket button opens
-  `/student/ticket`, the registration's QR code (the same code and QR service
-  the registration mail uses).
+  (`src/components/mobile/student-tab-bar.tsx`): Jobs · [event] · Home ·
+  [event] · Me. The two event slots are blank until the student is on an
+  event's page or one of its sub-pages; the page registers the event's own
+  features (`eventTabs()` in `src/lib/event-features.ts`: fair map, company
+  guide, matching software, CV upload, in that order) and the first two
+  fill the slots. Jobs follows the dev gate (decision 7) and is blank on
+  production; every slot keeps its place. Me is the top of
+  `/student/account`. Whatever the bar holds leaves the phone header (Home,
+  the account button, the event's tabbed buttons, Vacancies); the rest
+  stays there, including `/student/companies` in the menu. There is no
+  ticket page: events that use QR codes print them on the student's name
+  badge.
 - **The site header** keeps Home and Events in the link strip; the other
   standard links move into the menu, and a single "Log in" asks "student or
   company?" in a bottom sheet.

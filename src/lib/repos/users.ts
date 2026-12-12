@@ -374,6 +374,56 @@ export async function listSalespersons(opts?: {
   });
 }
 
+/** The company's contact at VTK, as its representatives see it. */
+export type CompanyContactPerson = {
+  name: string;
+  title: string | null;
+  email: string | null;
+  tel: string | null;
+  avatar: string | null;
+  profileLink: string | null;
+};
+
+/**
+ * The VTK person assigned to a company (`companies.salesperson_id`, the
+ * contact-person picker in /admin/companies-events), for the company
+ * dashboard's "Your contact person". Only an active VTK Career account
+ * counts, the same filter as listSalespersons(), so an Administrator or a
+ * deactivated account is never shown; null means: no contact assigned.
+ */
+export async function getCompanyContactPerson(companyId: string): Promise<CompanyContactPerson | null> {
+  const company = await prisma.company.findUnique({
+    where: { id: companyId },
+    select: {
+      salesperson: {
+        select: {
+          first_name: true,
+          last_name: true,
+          title: true,
+          email: true,
+          tel: true,
+          avatar: true,
+          profile_link: true,
+          role_id: true,
+          status: true,
+        },
+      },
+    },
+  });
+  const p = company?.salesperson;
+  if (!p || p.role_id !== SALESPERSON_ROLE_ID || p.status !== "active") return null;
+  const name = [p.first_name, p.last_name].filter(Boolean).join(" ").trim() || p.email?.trim();
+  if (!name) return null;
+  return {
+    name,
+    title: p.title?.trim() || null,
+    email: p.email?.trim() || null,
+    tel: p.tel?.trim() || null,
+    avatar: p.avatar,
+    profileLink: p.profile_link,
+  };
+}
+
 export type PendingApprovalRequest = {
   id: string;
   email: string;

@@ -11,7 +11,9 @@ import { getFileUrl } from "@/components/Images";
 import { slugifyCompanyName, slugifyEventName, getSpeakerSlug } from "@/lib/utils/slugify";
 import { hasCompanyPageAccess } from "@/lib/utils/company-access";
 import { CompanyLikeButton } from "@/components/CompanyLikeButton";
-import { CareerEventPage, CompanyCard, HeaderButtonType, Speaker, TimetableType } from '@/lib/schema'
+import { CareerEventPage, CompanyCard, Speaker, TimetableType } from '@/lib/schema'
+import { eventTabs, shouldShowHeaderButton } from '@/lib/event-features'
+import { RegisterEventTabs } from '@/components/mobile/student-tabs-context'
 import dynamic from "next/dynamic"
 import { MapPin, Car, ExternalLink } from 'lucide-react'
 import { useBannerPage } from '@/hooks/use-banner-page'
@@ -77,8 +79,12 @@ export default function EventPageClient({
     ? !!page?.floorplan
     : Array.isArray(headerButtons) && headerButtons.some((b) => b !== "companies")
 
+  // The event's features fill a signed-in student's tab bar on a phone.
+  const studentEventTabs = useMemo(() => (page ? eventTabs(page, floorplanEnabled) : []), [page, floorplanEnabled])
+
   return (
     <>
+      <RegisterEventTabs tabs={studentEventTabs} />
       {useEventHeader ? (
         <Header page={page ?? undefined} floorplanEnabled={floorplanEnabled} />
       ) : (
@@ -103,37 +109,6 @@ export default function EventPageClient({
       />
     </>
   )
-}
-
-// Homepage-style header for non-fair events
-/** Show button only if it's in header_buttons and has data (cv_upload always has data). Legacy: when header_buttons undefined, show based on data. */
-function shouldShowHeaderButton(
-  page: CareerEventPage & { hasActiveMatchingSoftware?: boolean },
-  btn: HeaderButtonType,
-  floorplanEnabled: boolean = false
-): boolean {
-  // The public floorplan is hidden outside the dev environment, whatever the
-  // admin panel has enabled in header_buttons. The route itself redirects to
-  // the homepage, so leaving the button visible would only dead-end visitors.
-  if (btn === "floorplan" && !floorplanEnabled) return false
-  const hasCompanyGuide = !!(
-    typeof page.company_guide === "string"
-      ? page.company_guide
-      : (page.company_guide as unknown as { id?: string } | null)?.id
-  )
-  const buttons = page.header_buttons
-  if (buttons === undefined) {
-    if (btn === "cv_upload" || btn === "matching_software") return false
-    return btn === "floorplan" ? !!page.floorplan : hasCompanyGuide
-  }
-  if (!Array.isArray(buttons) || !buttons.includes(btn)) return false
-  if (btn === "matching_software") {
-    // Hide when matching software is deactivated (active=false in Directus)
-    if (page.hasActiveMatchingSoftware === false) return false
-    return true
-  }
-  if (btn === "cv_upload") return true
-  return btn === "floorplan" ? !!page.floorplan : hasCompanyGuide
 }
 
 /**

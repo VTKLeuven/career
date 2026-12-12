@@ -1,31 +1,42 @@
 import { getUserFromCookies } from "@/lib/auth-server";
 import { loadCompanyDashboard } from "@/lib/company-dashboard-data";
+import { getCompanyContactPerson } from "@/lib/repos/users";
 import { getUpcomingEventsWithFallback } from "@/lib/utils/events";
 import { DashboardHome } from "./dashboard-client";
-import { MobileDashboardHome } from "./mobile-home";
+import { CompanyDashboardHome } from "./company-home";
 
 /**
- * The company dashboard home: the company's events with their forms,
- * matching software, schedules and ordering, and the upcoming events.
- * On a phone, the same data as a to-do list (./mobile-home.tsx).
+ * The company dashboard home: a to-do list, the company's events and its
+ * contact person at VTK (./company-home.tsx), the same on a phone and a
+ * desktop. Loaded on the server by loadCompanyDashboard(), in parallel.
  *
- * Loaded on the server by loadCompanyDashboard(), in parallel.
+ * An account without a company (an admin looking around) keeps the older
+ * event cards and the upcoming events.
  */
 export default async function DashboardPage() {
   // The (protected) layout already turned away visitors who are not signed in.
   const user = await getUserFromCookies();
-  const { events, company, managedEvents, orderingEnabled } = await loadCompanyDashboard(user);
+  const [{ events, company, managedEvents, orderingEnabled }, contactPerson] = await Promise.all([
+    loadCompanyDashboard(user),
+    user?.company?.id ? getCompanyContactPerson(user.company.id).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  if (company) {
+    return (
+      <CompanyDashboardHome
+        userName={user?.name || user?.email || ""}
+        company={company}
+        managedEvents={managedEvents}
+        contactPerson={contactPerson}
+      />
+    );
+  }
 
   return (
-    <div className="flex flex-col gap-4">
-      {company && <MobileDashboardHome userName={user?.name || user?.email || ""} company={company} managedEvents={managedEvents} />}
-      <div className={company ? "max-md:hidden" : undefined}>
-        <DashboardHome
-          managedEvents={managedEvents}
-          upcomingEvents={getUpcomingEventsWithFallback(events, 4)}
-          orderingEnabled={orderingEnabled}
-        />
-      </div>
-    </div>
+    <DashboardHome
+      managedEvents={managedEvents}
+      upcomingEvents={getUpcomingEventsWithFallback(events, 4)}
+      orderingEnabled={orderingEnabled}
+    />
   );
 }

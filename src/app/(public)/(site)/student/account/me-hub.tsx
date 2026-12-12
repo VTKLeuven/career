@@ -1,4 +1,4 @@
-import { CalendarCheck, ChevronRight, FileUser, GraduationCap, Star, Ticket } from "lucide-react";
+import { CalendarCheck, ChevronRight, FileUser, GraduationCap, Star } from "lucide-react";
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import { StudentSignOutRow } from "./sign-out-row";
@@ -6,7 +6,7 @@ import { StudentSignOutRow } from "./sign-out-row";
 /**
  * The top of /student/account on a phone: the student app's "Me" tab
  * (redesign board "Me: one page for the student account"). One list for
- * everything that is the student's own -- ticket, events, saved companies,
+ * everything that is the student's own -- events, saved companies,
  * study, CV book -- above the account cards the page already had.
  */
 export function MeHub({
@@ -43,7 +43,6 @@ export function MeHub({
       </div>
 
       <Group>
-        <HubRow href="/student/ticket" icon={Ticket} title="My ticket" caption="Show it at the entrance" />
         <HubRow href="/student/registrations" icon={CalendarCheck} title="My events" caption="Everything you registered for" />
         <HubRow href="/student/liked-companies" icon={Star} title="Saved companies" caption="The companies you starred" />
       </Group>

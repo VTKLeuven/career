@@ -15,6 +15,9 @@ import { groupSpeakersByTimeSlot } from "@/lib/utils/speakers";
 import { getSpeakerSlug } from "@/lib/utils/slugify";
 import { formatDateOnlyBE } from "@/lib/date-utils";
 
+/** The company's booth at its next fair, when the floorplan is public. */
+export type CompanyBooth = { number: number; eventName: string; href: string };
+
 /**
  * A public company page. Everything it shows is loaded by ./page.tsx; only the
  * page image is checked here, because the check loads the image.
@@ -23,10 +26,12 @@ export function CompanyPageClient({
   company,
   speakers,
   events,
+  booth = null,
 }: {
   company: Company;
   speakers: Array<Speaker & { eventName: string }>;
   events: CareerEvent[];
+  booth?: CompanyBooth | null;
 }) {
   const { setHideLayoutHeader } = usePageLayout()
   const [pageImageValid, setPageImageValid] = useState<boolean | null>(null);
@@ -95,6 +100,17 @@ export function CompanyPageClient({
               </div>
               <div className="flex-1 text-center sm:text-left">
                 <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-neutral-900">{company.name}</h1>
+                {booth && (
+                  <div className="mt-2 flex flex-wrap justify-center gap-2 sm:justify-start">
+                    <Link
+                      href={booth.href}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-vtk-yellow bg-[#fff8d6] px-2.5 py-1 text-[12.5px] font-semibold text-[#1f1a00]"
+                    >
+                      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                      Booth {booth.number} at {booth.eventName} · show on floorplan
+                    </Link>
+                  </div>
+                )}
                 {categories.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-3 justify-center sm:justify-start">
                     {categories.map((cat) => {

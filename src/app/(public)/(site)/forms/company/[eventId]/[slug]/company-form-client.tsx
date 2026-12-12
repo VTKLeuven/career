@@ -312,20 +312,43 @@ export function CompanyFormClient({
   }
 
   if (submitted) {
+    // Redesign board "Form sent": what was sent, until when it can change,
+    // and the way back to the event it belongs to.
+    const deadline = form.metadata?.deadline ? new Date(form.metadata.deadline) : null;
+    const until =
+      deadline && !Number.isNaN(deadline.getTime())
+        ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Europe/Brussels" }).format(deadline)
+        : null;
     return (
-      <div className="container mx-auto p-8">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="text-center py-12">
-              <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto mb-4" />
-              <h2 className="text-2xl font-bold mb-2">Thank You!</h2>
-              <p className="text-muted-foreground mb-4">
-                Your response has been submitted successfully.
-              </p>
-              <Button onClick={() => router.push("/dashboard")}>Go to Dashboard</Button>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="container mx-auto max-w-md p-8 max-md:px-4 max-md:py-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="grid size-[72px] place-items-center rounded-full bg-green-50 text-green-600">
+            <CheckCircle2 className="size-9" aria-hidden />
+          </span>
+          <h2 className="text-2xl font-bold">{formDisplayName(form, form.metadata)} sent</h2>
+          <p className="text-muted-foreground">
+            {until ? `You can change your answers until ${until}.` : "Thank you! Your answers are in."}
+          </p>
+        </div>
+        <div className="mt-6 flex flex-col gap-3">
+          <Button
+            size="lg"
+            className="h-12 w-full"
+            onClick={() => router.push(authCompanyId ? `/dashboard/events/${encodeURIComponent(eventId)}` : "/dashboard")}
+          >
+            Back to {eventName}
+          </Button>
+          <Button
+            variant="ghost"
+            className="w-full"
+            onClick={() => {
+              setSubmitted(false);
+              router.refresh();
+            }}
+          >
+            Review my answers
+          </Button>
+        </div>
       </div>
     );
   }
@@ -335,9 +358,11 @@ export function CompanyFormClient({
     : false;
 
   return (
-    <div className="container mx-auto p-8 max-w-3xl">
-      <Card>
-        <CardHeader>
+    <div className="container mx-auto p-8 max-w-3xl max-md:px-3 max-md:py-4">
+      {/* On a phone the form is the page: no card around it, and the
+          buttons stay at the bottom of the screen (redesign "Event form"). */}
+      <Card className="max-md:gap-4 max-md:border-0 max-md:bg-transparent max-md:py-0 max-md:shadow-none">
+        <CardHeader className="max-md:px-1">
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
               <CardTitle className="text-2xl">{formDisplayName(form, form.metadata)}</CardTitle>
@@ -366,7 +391,7 @@ export function CompanyFormClient({
             )}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="max-md:px-1">
           {isDeadlinePassed && form.metadata?.deadline && (
             <div className="mb-4 p-4 bg-muted border border-border rounded-md">
               <p className="text-muted-foreground">
@@ -675,10 +700,11 @@ export function CompanyFormClient({
             })()}
 
             {(!existingResponse || isEditing) && (
-              <div className="flex justify-end gap-4 pt-4">
+              <div className="flex justify-end gap-4 pt-4 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:gap-3 max-md:border-t max-md:bg-white max-md:px-4 max-md:pt-3 max-md:pb-[max(1rem,env(safe-area-inset-bottom))]">
                 <Button
                   type="button"
                   variant="outline"
+                  className="max-md:h-12"
                   onClick={() => {
                     if (existingResponse && !submitting) {
                       // Reset to previously submitted data and exit edit mode
@@ -691,7 +717,7 @@ export function CompanyFormClient({
                 >
                   {existingResponse ? "Cancel editing" : "Cancel"}
                 </Button>
-                <Button type="submit" disabled={submitting || isDeadlinePassed}>
+                <Button type="submit" disabled={submitting || isDeadlinePassed} className="max-md:h-12 max-md:flex-1">
                   {submitting ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />

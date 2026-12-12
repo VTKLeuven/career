@@ -4,7 +4,9 @@ import { studyEditability } from "@/lib/study-options";
 import { vtkAccountUrl } from "@/lib/vtk-sso";
 import { loadStudentStudy } from "@/lib/student-study";
 import { toChoiceValues } from "@/lib/study-choices";
+import { labelForProgramme, labelForYear } from "@/lib/study-options";
 import StudentAccountClient from "./client";
+import { MeHub } from "./me-hub";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +33,18 @@ export default async function StudentAccountPage() {
 
   const study = await loadStudentStudy(student);
 
+  const name = student.full_name ?? ([student.first_name, student.last_name].filter(Boolean).join(" ") || student.email);
+  const studyLabel =
+    [student.study_years[0] && labelForYear(student.study_years[0]), student.study_programmes[0] && labelForProgramme(student.study_programmes[0])]
+      .filter(Boolean)
+      .join(" · ") || null;
+
   // Only what the page shows, not the whole shaped student.
   return (
+    <>
+    <MeHub name={name} viaSso={Boolean(student.sso_subject)} study={studyLabel} cvBookOptOut={student.cv_book_opt_out} />
     <StudentAccountClient
-      name={student.full_name ?? ([student.first_name, student.last_name].filter(Boolean).join(" ") || student.email)}
+      name={name}
       email={student.email}
       firstName={student.first_name ?? ""}
       lastName={student.last_name ?? ""}
@@ -63,5 +73,6 @@ export default async function StudentAccountPage() {
           : null
       }
     />
+    </>
   );
 }

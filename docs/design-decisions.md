@@ -68,7 +68,10 @@ missing variable hides work rather than exposing it. Currently behind this flag:
 the **student-facing half of the vacancy platform** (`/vacancies`, a vacancy's
 page, its contact form and `/api/vacancies/contact`), and the **public
 floorplan** (`/event/<name>/floorplan`, its header buttons, and
-`/api/events/<slug>/floorplan`). The tooling behind both is deliberately *not*
+`/api/events/<slug>/floorplan`, and the places that link to it: the student
+tabs' **Fair map**, the company page's booth chip and the **Booth & map** link
+on a company's phone event page; the student tabs' **Jobs** follows the
+vacancy gate). The tooling behind both is deliberately *not*
 gated: admin floorplan tooling — `/admin/floorplan` and `/admin/zones` — so VTK
 can keep preparing floorplans on production while visitors cannot see them, and,
 since BR-24, the company vacancy pages (`/dashboard/job-platform/vacancies`,

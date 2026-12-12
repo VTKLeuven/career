@@ -63,6 +63,39 @@ so the menu button always stays on screen. The menus fade in with CSS
 (`tw-animate-css`); framer-motion is kept off this component because it would
 load on every public page.
 
+## Phone layouts
+
+The phone screens follow the "career-prisma redesign" design (its phone
+boards; the laptop and event-day boards are not built). Below `md`:
+
+- **Company representatives** get an app layout in the back office:
+  `CompanyTabBar` (`src/components/mobile/company-tab-bar.tsx`) puts Home ·
+  Events · Jobs & CVs · Company at the bottom, and `ShellHeader` drops the
+  sidebar button for a back arrow (or the logo on Home) and the rep's
+  initials. Staff keep the sidebar: there is no phone design for the admin.
+  Each tab owns the older pages it leads to (`owns`), so an event's scans
+  light Events and the settings pages light Company. The phone-first pages
+  are `/dashboard` (a to-do list, `mobile-home.tsx`; laptops keep the event
+  cards), `/dashboard/events`, `/dashboard/events/<id>` and
+  `/dashboard/company`. They read the same data as the dashboard, through
+  `loadCompanyDashboard()` in `src/lib/company-dashboard-data.ts`, so the
+  to-do list and the event pages cannot disagree about what is done.
+- **Students** signed in on the public site get `StudentTabBar`
+  (`src/components/mobile/student-tab-bar.tsx`): Home · Fair map · Companies
+  · Jobs · Me. Fair map and Jobs follow the dev gate (decision 7). Companies
+  is `/student/companies` (the next fair's companies, public), Me is the top
+  of `/student/account`, and the header's ticket button opens
+  `/student/ticket`, the registration's QR code (the same code and QR service
+  the registration mail uses).
+- **The site header** keeps Home and Events in the link strip; the other
+  standard links move into the menu, and a single "Log in" asks "student or
+  company?" in a bottom sheet.
+
+The redesign's quote, signing, invoice and booth-staff screens need the Odoo
+integration and are not built; nothing on the phone pages links to them.
+Shared pieces (cards, rows, to-dos, pills) are in
+`src/components/mobile/ui.tsx`.
+
 ## Routing notes
 
 - `src/app/(protected)/layout.tsx` resolves the viewer from cookies and renders

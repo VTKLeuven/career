@@ -760,6 +760,11 @@ export type StudentEventRegistration = {
   /** The form response id. */
   id: string;
   submitted_at: string | null;
+  /**
+   * The scan link's uuid (`/attendant/<uuid>`), which the ticket's QR code
+   * carries without hyphens. Null until one was issued.
+   */
+  attendant_uuid: string | null;
   form: {
     id: string;
     name: string;
@@ -825,6 +830,7 @@ export async function listStudentEventRegistrations(
       select: {
         id: true,
         submitted_at: true,
+        attendant_uuid: true,
         formVersion: {
           select: {
             metadata: true,
@@ -900,6 +906,7 @@ export async function listStudentEventRegistrations(
       return {
         id: String(r.id),
         submitted_at: r.submitted_at ? r.submitted_at.toISOString() : null,
+        attendant_uuid: r.attendant_uuid || null,
         form: {
           id: String(form.id),
           name: form.name,

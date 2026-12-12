@@ -160,8 +160,9 @@ export default function StudentAccountClient({
   }
 
   return (
-    <div className="container mx-auto max-w-3xl space-y-6 px-4 py-10">
-      <div>
+    <div className="container mx-auto max-w-3xl space-y-6 px-4 py-10 max-md:pt-3">
+      {/* On a phone the Me list above (./me-hub.tsx) already says who this is. */}
+      <div className="max-md:hidden">
         <h1 className="text-3xl font-bold">My account</h1>
         <p className="text-muted-foreground">
           {name} · {email}

@@ -6,7 +6,10 @@ import { loadHomepageData } from "@/lib/homepage-data";
 import { hasCompanyPageAccess } from "@/lib/utils/company-access";
 import { getCompanyEvents } from "@/lib/utils/company-events";
 import { slugifyCompanyName } from "@/lib/utils/slugify";
-import { CompanyPageClient } from "./company-page-client";
+import { eventZoneToday } from "@/lib/utils/events";
+import { isDevEnvironment } from "@/lib/dev-environment";
+import { getBoothIdForCompany, getBoothWithCompany } from "@/lib/repos/booths";
+import { CompanyPageClient, type CompanyBooth } from "./company-page-client";
 
 /**
  * /company/<name>: a company's public page, rendered on the server. It used to
@@ -81,5 +84,36 @@ export default async function CompanyPage({ params }: { params: Params }) {
   const events = getCompanyEvents((homepage.events ?? []) as CareerEvent[], company);
 
   // Keyed so a client navigation to another company starts fresh.
-  return <CompanyPageClient key={company.id} company={company} speakers={data.speakers} events={events} />;
+  return (
+    <CompanyPageClient
+      key={company.id}
+      company={company}
+      speakers={data.speakers}
+      events={events}
+      booth={await loadNextBooth(company.id, events)}
+    />
+  );
+}
+
+/**
+ * The company's booth at its next fair, with a link that opens it on the
+ * floorplan (redesign: "a company page shows its booth with a link to the
+ * floorplan"). The public floorplan is gated to the dev environment
+ * (docs/design-decisions.md, decision 7), and so is this chip.
+ */
+async function loadNextBooth(companyId: string, events: CareerEvent[]): Promise<CompanyBooth | null> {
+  if (!isDevEnvironment()) return null;
+  const today = eventZoneToday();
+  const next = events
+    .filter((e) => e.href && typeof e.date === "string" && e.date.slice(0, 10) >= today)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+  if (!next?.href) return null;
+  const boothId = await getBoothIdForCompany(companyId, next.id).catch(() => null);
+  const booth = boothId ? await getBoothWithCompany(boothId).catch(() => null) : null;
+  if (booth?.booth_number == null) return null;
+  return {
+    number: booth.booth_number,
+    eventName: next.name,
+    href: `${next.href}/floorplan?popupBooth=${encodeURIComponent(String(booth.id))}`,
+  };
 }

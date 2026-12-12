@@ -24,8 +24,9 @@ export function SectionLayout({ title, description, items, children }: SectionLa
     <div className="w-full flex flex-col gap-4">
       {/* Header */}
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold">{title}</h1>
-        {description && <p className="text-muted-foreground">{description}</p>}
+        <h1 className="text-[26px] font-bold leading-tight tracking-tight md:text-3xl">{title}</h1>
+        {/* Phones: the bottom tabs already say where you are; keep the screen for the content. */}
+        {description && <p className="text-muted-foreground max-md:hidden">{description}</p>}
       </div>
 
       {/* Navigation Tabs */}

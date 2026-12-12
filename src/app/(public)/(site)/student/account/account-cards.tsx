@@ -341,7 +341,7 @@ export function CVBookCard({ optedOut: initialOptedOut }: { optedOut: boolean })
   }
 
   return (
-    <Card>
+    <Card id="cv-book" className="scroll-mt-28">
       <CardHeader>
         <CardTitle>CV book</CardTitle>
         <CardDescription>

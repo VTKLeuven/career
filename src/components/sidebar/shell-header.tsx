@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, LayoutGrid, PanelLeft, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, LayoutGrid, PanelLeft, Search } from "lucide-react";
 import type { ComponentType } from "react";
 
 import { useSidebar } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { ADMIN_NAV_ITEMS } from "./admin-nav";
 import { openCommandPalette } from "./command-palette";
+import { activeCompanyTab, isCompanyTabRoot } from "@/components/mobile/company-tab-bar";
+import { initials } from "@/components/mobile/ui";
 
 type Crumb = { label: string; href?: string; icon?: ComponentType<{ className?: string }> };
 
@@ -60,28 +62,53 @@ function crumbsFor(pathname: string): Crumb[] {
 export function ShellHeader({
   children,
   isAdmin = false,
+  companyTabs = null,
 }: {
   children?: React.ReactNode;
   /** Shows a shortcut to the admin outside the admin area. */
   isAdmin?: boolean;
+  /**
+   * A company representative on a phone gets the app layout: bottom tabs
+   * (CompanyTabBar), so this header drops the sidebar button there and shows
+   * the VTK logo on Home, a back arrow deeper in, and the rep's initials.
+   */
+  companyTabs?: { userName: string } | null;
 }) {
   const pathname = usePathname();
   const { toggleSidebar } = useSidebar();
   const crumbs = crumbsFor(pathname);
   const inAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  const onHome = pathname === "/dashboard";
+  const backHref = companyTabs && !isCompanyTabRoot(pathname) ? activeCompanyTab(pathname) ?? "/dashboard" : null;
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 md:px-5">
       <Button
         variant="ghost"
         size="icon"
-        className="-ml-1 size-8 text-muted-foreground max-md:-ml-2.5 max-md:size-11 md:size-7"
+        className={`-ml-1 size-8 text-muted-foreground max-md:-ml-2.5 max-md:size-11 md:size-7 ${companyTabs ? "max-md:hidden" : ""}`}
         onClick={toggleSidebar}
         aria-label="Toggle sidebar"
       >
         <PanelLeft />
       </Button>
-      <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5">
+      {backHref && (
+        <Button variant="ghost" size="icon" className="-ml-2.5 size-11 text-foreground md:hidden" asChild>
+          <Link href={backHref} aria-label="Back">
+            <ArrowLeft />
+          </Link>
+        </Button>
+      )}
+      {companyTabs && onHome && (
+        <Link href="/dashboard" className="flex flex-1 items-center md:hidden" aria-label="VTK Career home">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a 2 KB logo; next/image adds nothing here */}
+          <img src="/career_blue.png" alt="VTK Career" className="h-7 w-auto" />
+        </Link>
+      )}
+      <nav
+        aria-label="Breadcrumb"
+        className={`flex min-w-0 flex-1 items-center gap-1.5 ${companyTabs && onHome ? "max-md:hidden" : ""}`}
+      >
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           const Icon = c.icon;
@@ -129,12 +156,21 @@ export function ShellHeader({
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 text-muted-foreground max-md:-mr-1.5 max-md:size-11 md:hidden"
+          className={`size-8 text-muted-foreground max-md:-mr-1.5 max-md:size-11 md:hidden ${companyTabs ? "max-md:hidden" : ""}`}
           onClick={openCommandPalette}
           aria-label="Search pages"
         >
           <Search />
         </Button>
+        {companyTabs && (
+          <Link
+            href="/dashboard/company"
+            aria-label="Your company and account"
+            className="grid size-8 place-items-center rounded-full bg-[#e8f1ff] text-[11px] font-bold text-[#0b4d8c] md:hidden"
+          >
+            {initials(companyTabs.userName)}
+          </Link>
+        )}
       </div>
     </header>
   );

@@ -4,6 +4,7 @@ import { getStudentFromCookies } from "@/lib/auth-student";
 import type { HeaderEvent } from "@/components/site/header-events";
 import type { HeaderSession } from "@/components/site/header-session";
 import { shouldAutoRelogin } from "@/lib/vtk-sso";
+import { isDevEnvironment } from "@/lib/dev-environment";
 import { SiteShell } from "./site-shell";
 
 /**
@@ -49,7 +50,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   return (
     <>
       {autoRelogin && <script dangerouslySetInnerHTML={{ __html: AUTO_RELOGIN_SCRIPT }} />}
-      <SiteShell headerEvents={headerEvents} headerSession={headerSession}>
+      <SiteShell headerEvents={headerEvents} headerSession={headerSession} devEnvironment={isDevEnvironment()}>
         {children}
       </SiteShell>
     </>

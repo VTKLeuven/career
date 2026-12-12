@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter, usePathname } from "next/navigation"
-import { ChevronDown, LogOut, User, UserCog, Bell, Star, CalendarCheck } from "lucide-react"
+import { ChevronDown, ChevronRight, LogOut, User, UserCog, Bell, Star, CalendarCheck, Ticket } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -100,6 +100,8 @@ export function SiteHeader({
   const [openMenu, setOpenMenu] = React.useState<null | "events">(null)
   const [menuOpenedViaClick, setMenuOpenedViaClick] = React.useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
+  // Phones: "Log in" asks "student or company?" in a bottom sheet.
+  const [loginSheetOpen, setLoginSheetOpen] = React.useState(false)
   // Resolved by the site layout on the server, so the first paint already
   // shows the right buttons; the checks below only keep it current.
   const initialSession = useHeaderSession()
@@ -373,11 +375,23 @@ export function SiteHeader({
               )
             ) : null}
 
-            {items.map((item) => renderNavItem(item, true))}
+            {/* Phones keep Home and Events in the strip (redesign: "the rest
+                moves into the menu"); an event page's own buttons stay, they
+                are what the page is for. */}
+            {(navItems ?? []).map((item) => renderNavItem(item, true))}
           </nav>
 
           <div className="ml-auto flex items-center gap-2 shrink-0">
             <AccountButtons companyRep={companyRep} student={student} router={router} />
+            <PhoneAccountButtons
+              companyRep={companyRep}
+              student={student}
+              dark={dark}
+              onLogin={() => {
+                setMobileMenuOpen(false)
+                setLoginSheetOpen(true)
+              }}
+            />
 
             <button
               type="button"
@@ -469,6 +483,11 @@ export function SiteHeader({
                   student={student}
                   router={router}
                   dark={dark}
+                  links={navItems ? DEFAULT_NAV : items}
+                  onSelectItem={(item) => {
+                    setMobileMenuOpen(false)
+                    item.onSelect?.()
+                  }}
                   onNavigate={() => setMobileMenuOpen(false)}
                 />
               </div>
@@ -477,6 +496,7 @@ export function SiteHeader({
         </div>
       )}
 
+      {loginSheetOpen && <LoginSheet onClose={() => setLoginSheetOpen(false)} />}
       {/* Desktop events mega menu */}
       {eventsMenuEnabled && openMenu === "events" && (
         <div
@@ -665,122 +685,218 @@ function AccountButtons({ companyRep, student, router }: AccountProps) {
   )
 }
 
-/** The same cluster, stacked, for the mobile menu panel. */
+/**
+ * The account cluster on a phone, beside the menu button (redesign board
+ * "Phone: one 'Log in' button"). Signed out it is a single "Log in" that asks
+ * who you are; a student gets their ticket and their initials; a rep gets
+ * the way back to their dashboard.
+ */
+function PhoneAccountButtons({
+  companyRep,
+  student,
+  dark,
+  onLogin,
+}: {
+  companyRep: CompanyRep | null
+  student: Student | null
+  dark: boolean
+  onLogin: () => void
+}) {
+  const pill = "md:hidden inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap"
+  const filled = dark ? "bg-white/15 text-white" : "bg-vtk-blue text-white"
+  if (student) {
+    const initials = `${student.firstName?.[0] ?? ""}${student.lastName?.[0] ?? ""}`.toUpperCase() || "?"
+    return (
+      <>
+        <Link
+          href="/student/ticket"
+          aria-label="My ticket"
+          className="md:hidden grid size-9 place-items-center rounded-full bg-vtk-yellow text-[#1f1a00]"
+        >
+          <Ticket className="size-4" aria-hidden />
+        </Link>
+        <Link
+          href="/student/account"
+          aria-label="My account"
+          className="md:hidden grid size-9 place-items-center rounded-full bg-vtk-blue text-[13px] font-semibold text-white"
+        >
+          {initials}
+        </Link>
+      </>
+    )
+  }
+  if (companyRep) {
+    return (
+      <Link href={companyRep.admin ? "/admin" : "/dashboard"} className={`${pill} ${filled}`}>
+        {companyRep.admin ? "Admin" : "Dashboard"}
+      </Link>
+    )
+  }
+  return (
+    <button type="button" onClick={onLogin} className={`${pill} ${filled}`}>
+      Log in
+    </button>
+  )
+}
+
+/** "Log in to VTK Career · Who are you?" -- the phone's one login button opens this. */
+function LoginSheet({ onClose }: { onClose: () => void }) {
+  const closeRef = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
+    closeRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+  const choice = "flex items-center gap-3.5 rounded-2xl p-4 text-left transition-[filter] active:brightness-95"
+  return (
+    <div className="md:hidden">
+      <div className="fixed inset-0 z-[60] bg-black/45 animate-in fade-in-0" onClick={onClose} aria-hidden />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-sheet-title"
+        className="fixed inset-x-0 bottom-0 z-[61] rounded-t-3xl bg-white px-4 pt-2.5 pb-[max(1.75rem,env(safe-area-inset-bottom))] text-neutral-900 shadow-[0_-12px_40px_rgba(0,0,0,0.2)] animate-in slide-in-from-bottom-4 duration-200"
+      >
+        <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-neutral-300" aria-hidden />
+        <h2 id="login-sheet-title" className="text-xl font-bold">
+          Log in to VTK Career
+        </h2>
+        <p className="mb-4 text-sm text-neutral-500">Who are you?</p>
+        <Link href="/student-login" onClick={onClose} className={`${choice} bg-vtk-blue text-white`}>
+          <span className="flex-1">
+            <span className="block text-[17px] font-semibold">I&apos;m a student</span>
+            <span className="block text-[13.5px] opacity-80">Your ticket, saved companies and CV</span>
+          </span>
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
+        <Link href="/login" onClick={onClose} className={`${choice} mt-2.5 bg-[#fff8d6] text-[#1f1a00]`}>
+          <span className="flex-1">
+            <span className="block text-[17px] font-semibold">I work at a company</span>
+            <span className="block text-[13.5px] opacity-80">Dashboard, event forms, scans and the CV book</span>
+          </span>
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
+        <button
+          ref={closeRef}
+          type="button"
+          onClick={onClose}
+          className="mt-3.5 block w-full py-2 text-center text-sm font-medium text-vtk-blue"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The menu panel on a phone: the site's other pages (they left the link
+ * strip), then the account -- as plain rows, so nothing hides behind a second
+ * menu.
+ */
 function MobileAccountButtons({
   companyRep,
   student,
   router,
   dark,
+  links,
   onNavigate,
-}: AccountProps & { dark: boolean; onNavigate: () => void }) {
+  onSelectItem,
+}: AccountProps & {
+  dark: boolean
+  links: SiteHeaderNavItem[]
+  onNavigate: () => void
+  /** For a page's own items that are actions, not links (the company page's "Discovery Stage"). */
+  onSelectItem: (item: SiteHeaderNavItem) => void
+}) {
+  const row = `flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium ${
+    dark ? "text-neutral-100 hover:bg-neutral-700/50" : "text-neutral-900 hover:bg-neutral-100"
+  }`
+  const icon = `size-4 shrink-0 ${dark ? "text-neutral-300" : "text-vtk-blue"}`
   return (
     <>
-      <Button
-        asChild
-        variant="outline"
-        className={`rounded-full w-full max-md:h-11 ${
-          dark
-            ? "border-neutral-600 text-neutral-200 hover:bg-neutral-700/50"
-            : "border-neutral-300 text-neutral-800 hover:bg-neutral-100"
-        }`}
-        onClick={onNavigate}
-      >
-        <Link href="/our-students">Our students</Link>
-      </Button>
-      {companyRep?.admin && (
-        <Button
-          asChild
-          className="rounded-full bg-vtk-blue hover:bg-vtk-blueDark w-full text-white max-md:h-11"
-          onClick={onNavigate}
-        >
-          <Link href="/admin">Admin</Link>
-        </Button>
-      )}
-      {!student && (
-        <Button
-          asChild
-          variant="outline"
-          className="rounded-full border-vtk-yellow text-vtk-blue hover:bg-vtk-yellow/10 w-full max-md:h-11"
-          onClick={onNavigate}
-        >
-          <Link href={companyRep ? "/dashboard" : "/login"}>{companyRep ? "Company Dashboard" : "Company login"}</Link>
-        </Button>
-      )}
-      {!student && !companyRep && (
-        <Button
-          asChild
-          className="rounded-full bg-vtk-blue hover:bg-vtk-blueDark w-full text-white max-md:h-11"
-          onClick={onNavigate}
-        >
-          <Link href="/student-login">Student login</Link>
-        </Button>
-      )}
-      {!student && companyRep && (
-        <Button
-          asChild
-          className="rounded-full bg-vtk-blue hover:bg-vtk-blueDark w-full text-white max-md:h-11"
-          onClick={onNavigate}
-        >
-          <Link href="/contact">Contact Us</Link>
-        </Button>
-      )}
-      {student && (
-        <>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                className="rounded-full border-vtk-yellow text-vtk-blue hover:bg-vtk-yellow/10 w-full max-md:h-11"
+      <nav aria-label="More pages" className="space-y-0.5">
+        {links.map((item) =>
+          item.href ? (
+            <Link key={item.key} href={item.href} className={row} onClick={onNavigate}>
+              {item.label}
+            </Link>
+          ) : item.onSelect ? (
+            <button key={item.key} type="button" className={row} onClick={() => onSelectItem(item)}>
+              {item.label}
+            </button>
+          ) : null
+        )}
+        <Link href="/contact" className={row} onClick={onNavigate}>
+          Contact us
+        </Link>
+      </nav>
+      <div className={`space-y-0.5 border-t pt-2 ${dark ? "border-neutral-600/50" : ""}`}>
+        {companyRep?.admin && (
+          <Link href="/admin" className={row} onClick={onNavigate}>
+            <UserCog className={icon} aria-hidden />
+            Admin
+          </Link>
+        )}
+        {companyRep && (
+          <Link href="/dashboard" className={row} onClick={onNavigate}>
+            <User className={icon} aria-hidden />
+            Company dashboard
+          </Link>
+        )}
+        {!companyRep && !student && (
+          <>
+            <Link href="/student-login" className={row} onClick={onNavigate}>
+              <User className={icon} aria-hidden />
+              Student login
+            </Link>
+            <Link href="/login" className={row} onClick={onNavigate}>
+              <UserCog className={icon} aria-hidden />
+              Company login
+            </Link>
+          </>
+        )}
+        {student && (
+          <>
+            <Link href="/student/ticket" className={row} onClick={onNavigate}>
+              <Ticket className={icon} aria-hidden />
+              My ticket
+            </Link>
+            <Link href="/student/account" className={row} onClick={onNavigate}>
+              <UserCog className={icon} aria-hidden />
+              My account
+            </Link>
+            <Link href="/student/liked-companies" className={row} onClick={onNavigate}>
+              <Star className="size-4 shrink-0 fill-amber-300 text-amber-400" aria-hidden />
+              Liked companies
+            </Link>
+            <Link href="/student/registrations" className={row} onClick={onNavigate}>
+              <CalendarCheck className={icon} aria-hidden />
+              My registrations
+            </Link>
+            {student.is_shifter && (
+              <button
+                type="button"
+                className={row}
+                onClick={() => {
+                  onNavigate()
+                  router.push("/dashboard/shifter")
+                }}
               >
-                <User className="h-4 w-4 mr-2" />
-                {student.firstName} {student.lastName}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 max-md:*:py-2.5">
-              {student.is_shifter && (
-                <DropdownMenuItem
-                  onClick={() => {
-                    onNavigate()
-                    router.push("/dashboard/shifter")
-                  }}
-                >
-                  <Bell className="mr-2 h-4 w-4 text-orange-500" />
-                  Shifter Dashboard
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem asChild>
-                <Link href="/student/account" onClick={onNavigate}>
-                  <UserCog className="mr-2 h-4 w-4" />
-                  My account
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/student/liked-companies" onClick={onNavigate}>
-                  <Star className="mr-2 h-4 w-4 fill-amber-300 text-amber-400" />
-                  Liked companies
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/student/registrations" onClick={onNavigate}>
-                  <CalendarCheck className="mr-2 h-4 w-4" />
-                  My registrations
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => studentLogout(router)}>
-                <LogOut className="mr-2 h-4 w-4" />
-                Log out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            asChild
-            className="rounded-full bg-vtk-blue hover:bg-vtk-blueDark w-full text-white max-md:h-11"
-            onClick={onNavigate}
-          >
-            <Link href="/contact">Contact Us</Link>
-          </Button>
-        </>
-      )}
+                <Bell className="size-4 shrink-0 text-orange-500" aria-hidden />
+                Shifter dashboard
+              </button>
+            )}
+            <button type="button" className={row} onClick={() => studentLogout(router)}>
+              <LogOut className={icon} aria-hidden />
+              Log out
+            </button>
+          </>
+        )}
+      </div>
     </>
   )
 }

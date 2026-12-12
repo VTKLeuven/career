@@ -7,6 +7,8 @@ import { SiteHeader } from '@/components/site/SiteHeader'
 import { StudentLikedCompaniesProvider } from '@/providers/StudentLikedCompaniesProvider';
 import { HeaderEventsProvider, type HeaderEvent } from '@/components/site/header-events';
 import { HeaderSessionProvider, type HeaderSession } from '@/components/site/header-session';
+import { StudentTabBar } from '@/components/mobile/student-tab-bar';
+import { eventZoneToday } from '@/lib/utils/events';
 
 // Context to allow pages to opt-out of header padding if they have a banner
 // and to hide the layout header if they render their own
@@ -43,10 +45,13 @@ const OWN_HEADER_PATHS = [
 export function SiteShell({
   headerEvents,
   headerSession,
+  devEnvironment,
   children,
 }: {
   headerEvents: HeaderEvent[]
   headerSession: HeaderSession
+  /** DEV_ENVIRONMENT, read on the server: the student tabs' Fair map and Jobs. */
+  devEnvironment: boolean
   children: React.ReactNode
 }) {
   const [hasBanner, setHasBanner] = useState(false)
@@ -54,6 +59,13 @@ export function SiteShell({
   const [darkHeaderFooter, setDarkHeaderFooter] = useState(false)
   const pathname = usePathname()
   const hideHeader = hideLayoutHeader || OWN_HEADER_PATHS.some((re) => re.test(pathname ?? ''))
+  // A signed-in student gets the app's bottom tabs on a phone. The fair map
+  // is the next published event's floorplan.
+  const studentTabs = !!headerSession.student
+  const today = eventZoneToday()
+  const nextEvent = headerEvents
+    .filter((e) => e.href && typeof e.date === 'string' && e.date.slice(0, 10) >= today)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))[0]
   // simple shell without sidebar/header
   // Apply padding only if page doesn't have a banner and layout header is shown
   return (
@@ -62,7 +74,7 @@ export function SiteShell({
         <HeaderSessionProvider session={headerSession}>
           <StudentLikedCompaniesProvider>
             <main
-              className={`min-h-svh text-neutral-900 ${hasBanner || hideHeader ? '' : 'pt-28 md:pt-32'} ${darkHeaderFooter ? 'text-neutral-100' : 'bg-vtk-bg'}`}
+              className={`min-h-svh text-neutral-900 ${hasBanner || hideHeader ? '' : 'pt-28 md:pt-32'} ${darkHeaderFooter ? 'text-neutral-100' : 'bg-vtk-bg'} ${studentTabs ? 'max-md:pb-20' : ''}`}
               style={darkHeaderFooter ? { background: 'linear-gradient(135deg, var(--color-vtk-blue) 0%, var(--color-vtk-blue-dark) 50%, var(--color-vtk-blue-darker) 100%)' } : undefined}
             >
               {!hideHeader && <SiteHeader dark={darkHeaderFooter} />}
@@ -70,6 +82,12 @@ export function SiteShell({
                 {children}
                 <Footer />
               </div>
+              {studentTabs && (
+                <StudentTabBar
+                  floorplanHref={nextEvent?.href ? `${nextEvent.href}/floorplan` : null}
+                  showGated={devEnvironment}
+                />
+              )}
             </main>
           </StudentLikedCompaniesProvider>
         </HeaderSessionProvider>

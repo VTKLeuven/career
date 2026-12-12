@@ -12,6 +12,7 @@ import { UserProvider } from "@/providers/UserProvider";
 import { slugifyCompanyName } from "@/lib/utils/slugify";
 import { hasCompanyPageAccess } from "@/lib/utils/company-access";
 import { loadSidebarData } from "@/lib/sidebar-data";
+import { CompanyTabBar } from "@/components/mobile/company-tab-bar";
 import type { Metadata } from "next";
 
 // The back office uses Inter (as Dopl does); the public site keeps Geist.
@@ -56,6 +57,9 @@ export default async function WithSidebarLayout({ children }: { children: React.
   }
 
   const sidebarData = await loadSidebarData(user);
+  // Representatives get the phone app layout (bottom tabs); staff keep the
+  // sidebar everywhere, as there is no phone design for the admin.
+  const companyTabs = user.company && !user.admin ? { userName: user.name || user.email } : null;
 
   return (
     <UserProvider key={user?.id ?? "anon"} initialUser={user}>
@@ -63,7 +67,7 @@ export default async function WithSidebarLayout({ children }: { children: React.
       <SidebarProvider className={`${inter.variable} app-ui h-svh overflow-hidden bg-canvas`}>
         <AppSidebar data={sidebarData} />
         <SidebarInset className="min-h-0 overflow-hidden">
-          <ShellHeader isAdmin={Boolean(user.admin)}>
+          <ShellHeader isAdmin={Boolean(user.admin)} companyTabs={companyTabs}>
             {user.company && (
               <Link
                 href={
@@ -85,10 +89,15 @@ export default async function WithSidebarLayout({ children }: { children: React.
           >
             {/* wrap-anywhere: a long name, email or URL breaks rather than
                 pushing the page sideways; ordinary words are unaffected. */}
-            <div className="flex w-full min-w-0 flex-col gap-4 px-3 pt-4 pb-10 wrap-anywhere sm:gap-6 sm:px-6 sm:pt-6 lg:px-8">
+            <div
+              className={`flex w-full min-w-0 flex-col gap-4 px-3 pt-4 pb-10 wrap-anywhere sm:gap-6 sm:px-6 sm:pt-6 lg:px-8 ${
+                companyTabs ? "max-md:bg-white max-md:pb-28" : ""
+              }`}
+            >
               {children}
             </div>
           </div>
+          {companyTabs && <CompanyTabBar />}
         </SidebarInset>
       </SidebarProvider>
     </UserProvider>

@@ -12,17 +12,9 @@ import type { CareerEvent } from "@/lib/schema";
 import { isDuringEvent, type EventWithStatus } from '@/lib/utils/events';
 import { formatDateTimeBE } from '@/lib/date-utils';
 
-/** One of the company's events, with everything its card shows (loaded by ./page.tsx). */
-export type ManagedEvent = {
-  event: CareerEvent;
-  /** `displayName` is the company-facing name, already resolved on the server. */
-  forms: Array<{ id: string; displayName: string; slug: string; metadata?: { deadline?: string } }>;
-  completedFormIds: string[];
-  hasMatchingSoftware: boolean;
-  matchingSoftwareCompleted: boolean;
-  hasSchedules: boolean;
-  hasStudentSchedulesAccess: boolean;
-};
+import type { ManagedEvent } from "@/lib/company-dashboard-data";
+import { DRINK_ORDERING_EVENT_ID } from "@/lib/company-dashboard-data-shared";
+export type { ManagedEvent };
 
 /**
  * Whether an event is on right now. Decided in the browser, after hydration:
@@ -187,7 +179,7 @@ function ManageEventCard({ managed, orderingEnabled }: { managed: ManagedEvent; 
             )}
 
             {/* Order Drinks Button - only for event 4a1b38c1 (Career Day) when order system is open */}
-            {event.id === "4a1b38c1-83f4-418e-b4c3-9e1ec680f832" && orderingEnabled && (
+            {event.id === DRINK_ORDERING_EVENT_ID && orderingEnabled && (
               <Button asChild variant="outline" className="w-full justify-center" size="sm">
                 <Link href="/dashboard/order-drinks" className="flex items-center gap-2">
                   <Wine className="h-4 w-4" />

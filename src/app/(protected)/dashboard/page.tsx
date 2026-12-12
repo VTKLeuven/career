@@ -16,7 +16,7 @@ import { CompanyDashboardHome } from "./company-home";
 export default async function DashboardPage() {
   // The (protected) layout already turned away visitors who are not signed in.
   const user = await getUserFromCookies();
-  const [{ events, company, managedEvents, orderingEnabled }, contactPerson] = await Promise.all([
+  const [{ events, company, managedEvents, orderingEnabled, orderingEventId }, contactPerson] = await Promise.all([
     loadCompanyDashboard(user),
     user?.company?.id ? getCompanyContactPerson(user.company.id).catch(() => null) : Promise.resolve(null),
   ]);
@@ -28,6 +28,7 @@ export default async function DashboardPage() {
         company={company}
         managedEvents={managedEvents}
         contactPerson={contactPerson}
+        orderingEventId={orderingEventId}
       />
     );
   }

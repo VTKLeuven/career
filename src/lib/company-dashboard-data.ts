@@ -13,6 +13,7 @@ import {
 } from "@/app/actions/matching-software";
 import { hasSchedulesForEventAction } from "@/app/actions/schedules";
 import { getCompanyOrderingTabInfo } from "@/lib/company-ordering";
+import { getOrderingSettings } from "@/lib/repos/ordering-settings";
 import { hasGrant } from "@/lib/utils/company-access";
 import { getCompanyEvents, getCompanyOptionIds } from "@/lib/utils/company-events";
 import { formDisplayName } from "@/lib/form-fields";
@@ -35,6 +36,11 @@ export type CompanyDashboard = {
   company: Company | null;
   managedEvents: ManagedEvent[];
   orderingEnabled: boolean;
+  /**
+   * The event drink ordering is open for (the ordering settings' active
+   * event), when it is open and the company has a booth there; else null.
+   */
+  orderingEventId: string | null;
 };
 
 /**
@@ -47,9 +53,10 @@ export type CompanyDashboard = {
  * and the event pages cannot disagree about what is done.
  */
 export async function loadCompanyDashboard(user: AppUser | undefined): Promise<CompanyDashboard> {
-  const [events, company] = await Promise.all([
+  const [events, company, orderingSettings] = await Promise.all([
     fetchEventsAction().then((rows) => (rows ?? []) as CareerEvent[]),
     user?.company?.id ? fetchCompanyByIdAction(user.company.id, false, true) : Promise.resolve(null),
+    getOrderingSettings(),
   ]);
 
   const [managedEvents, ordering] = await Promise.all([
@@ -62,6 +69,7 @@ export async function loadCompanyDashboard(user: AppUser | undefined): Promise<C
     company,
     managedEvents,
     orderingEnabled: !!ordering?.enabled && !!ordering.boothId,
+    orderingEventId: ordering?.enabled && ordering.boothId ? orderingSettings.activeEventId : null,
   };
 }
 

@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, ScanLine, Wine } from "lucide-react";
 import type { Company } from "@/lib/schema";
 import type { ManagedEvent } from "@/lib/company-dashboard-data";
-import { eventZoneToday } from "@/lib/utils/events";
+import { eventZoneToday, isDuringEvent } from "@/lib/utils/events";
 import { MCard, MHeading, MPill, MRow, MTask, dueLabel, eventDayLabel, type PillTone } from "@/components/mobile/ui";
 import type { CompanyContactPerson } from "@/lib/repos/users";
 import { ContactPerson } from "./contact-person";
@@ -27,17 +27,24 @@ type Task = {
  *
  * Each event opens /dashboard/events/<id>, which holds what the old desktop
  * event cards had: forms, matching, scans, schedules, drinks.
+ *
+ * While an event is active -- it is on right now, or drink ordering is open
+ * for it -- a card on top links straight to its scans and, when ordering is
+ * open for it, to the drinks.
  */
 export function CompanyDashboardHome({
   userName,
   company,
   managedEvents,
   contactPerson,
+  orderingEventId,
 }: {
   userName: string;
   company: Company | null;
   managedEvents: ManagedEvent[];
   contactPerson: CompanyContactPerson | null;
+  /** The event drink ordering is open for, with a booth for this company. */
+  orderingEventId: string | null;
 }) {
   const today = eventZoneToday();
   const isPast = (m: ManagedEvent) => {
@@ -85,6 +92,7 @@ export function CompanyDashboardHome({
   const doneCount = tasks.filter((t) => t.done).length;
   const now = new Date();
   const firstName = userName.trim().split(/\s+/)[0] || userName;
+  const active = upcoming.filter((m) => isDuringEvent(m.event, now) || m.event.id === orderingEventId);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
@@ -92,6 +100,28 @@ export function CompanyDashboardHome({
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_300px] md:items-start">
         <div className="flex min-w-0 flex-col gap-4">
+          {active.map((m) => (
+            <MCard
+              key={`active-${m.event.id}`}
+              title={m.event.name}
+              aside={
+                <MPill tone={isDuringEvent(m.event, now) ? "ok" : "plain"} dot>
+                  {isDuringEvent(m.event, now) ? "Happening now" : "Ordering open"}
+                </MPill>
+              }
+            >
+              <MRow
+                href={`/dashboard/scans/event/${encodeURIComponent(m.event.name)}`}
+                icon={ScanLine}
+                title="Your scans"
+                caption="Students your team scanned at the booth"
+              />
+              {m.event.id === orderingEventId && (
+                <MRow href="/dashboard/order-drinks" icon={Wine} title="Order drinks" caption="Delivered to your booth" />
+              )}
+            </MCard>
+          ))}
+
           {tasks.length > 0 && (
             <MCard title="To do" aside={<span className="text-xs font-medium text-[#6b6b73]">{doneCount} of {tasks.length} done</span>}>
               {tasks.map((t) => {

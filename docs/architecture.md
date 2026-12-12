@@ -79,7 +79,9 @@ boards; the laptop and event-day boards are not built). Below `md`:
   `/dashboard/company`. `/dashboard` (`company-home.tsx`) is the same on a
   laptop: the to-do list and the events, with the company's contact person
   at VTK (`companies.salesperson_id`, through `getCompanyContactPerson()`)
-  in a side column that opens a modal. Only an account without a company
+  in a side column that opens a modal. While one of its events is active
+  (on right now, or the ordering settings' active event with ordering
+  open), a card on top links to that event's scans and to the drinks. Only an account without a company
   still gets the older event cards (`dashboard-client.tsx`). They read the same data as the dashboard, through
   `loadCompanyDashboard()` in `src/lib/company-dashboard-data.ts`, so the
   to-do list and the event pages cannot disagree about what is done.

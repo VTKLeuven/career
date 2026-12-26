@@ -43,6 +43,16 @@ only fetches when the user changes something (another year, page or version).
 settings tabs share one server-loaded company through
 `dashboard/settings/settings-company.tsx` instead of each fetching it.
 
+**Return expected failures from an action; don't throw them.** In a production
+build Next replaces the message of anything a server action throws with "An
+error occurred in the Server Components render…" and a digest, so a thrown
+`new Error("A user with this email already exists")` reaches the user as that
+opaque banner (BR-74). Return `ActionResult` (`components/admin/types.ts`,
+`{ success, error }`) for anything the user can fix, and keep throws for real
+faults. A repo can throw a typed error for the action to translate --
+`EmailTakenError` from `createRep()` carries who holds the address, so
+`createCompanyRepAction` / `createCompanyAction` can say what to do about it.
+
 Every export of a `"use server"` module is a public POST endpoint whether or
 not anything calls it. Don't leave unused actions behind, don't take
 authorization-relevant data (a company object, its options) from the caller --

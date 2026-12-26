@@ -988,8 +988,9 @@ function UserFormDialog({ company, onCreate }: {
       status: "invited",
     };
 
+    let password: string | undefined;
     if (mode === "password") {
-      const password = String(fd.get("password") ?? "");
+      password = String(fd.get("password") ?? "");
       if (password.length < 8) {
         setError("The password needs at least 8 characters.");
         return;
@@ -998,27 +999,35 @@ function UserFormDialog({ company, onCreate }: {
         setError("The passwords do not match.");
         return;
       }
-      setSaving(true);
-      setError(null);
-      try {
-        await createCompanyRepAction(company.id, newUser, { password });
-        toast.success(`${newUser.email} can now sign in with the password you set.`);
-        onCreate({ ...newUser, status: "active" });
-        onOpenChange(false);
-        formEl.reset();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to create user");
-      } finally {
-        setSaving(false);
-      }
-      return;
     }
 
-    createCompanyRepAction(company.id, newUser)
-
-    onCreate(newUser); // parent will incorporate into CompanyRow.representatives
-    onOpenChange(false);
-    formEl.reset();
+    // Both modes wait for the result: the invite mode used to add the row
+    // before the server answered, so a refused address (already taken) showed
+    // up in the list and was gone after a reload. On an error the dialog stays
+    // open with everything still filled in, so only the address needs fixing.
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await createCompanyRepAction(company.id, newUser, password !== undefined ? { password } : undefined);
+      if (!result.success) {
+        setError(result.error ?? "The representative could not be created.");
+        return;
+      }
+      const id = (result.data as { id?: string } | undefined)?.id;
+      if (password !== undefined) {
+        toast.success(`${newUser.email} can now sign in with the password you set.`);
+        onCreate({ ...newUser, id, status: "active" });
+      } else {
+        toast.success(`Invite sent to ${newUser.email}.`);
+        onCreate({ ...newUser, id }); // parent will incorporate into CompanyRow.representatives
+      }
+      onOpenChange(false);
+      formEl.reset();
+    } catch {
+      setError("The representative could not be created. Try again in a moment.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -2324,14 +2333,21 @@ function CompanyFormDialog({ onRefresh, salespersons }: { onRefresh?: () => void
     setCreating(true);
     setCreateError(null);
     try {
-      await createCompanyAction(newCompany, newRep);
+      const result = await createCompanyAction(newCompany, newRep);
+      if (!result.success) {
+        // e.g. the representative's address already has an account; the
+        // form stays filled in so only that field needs changing.
+        setCreateError(result.error ?? "The company could not be created.");
+        return;
+      }
       // Reload from the server so the persisted row (with its real id) shows up.
       onRefresh?.();
       setOpen(false);
       formEl.reset();
       setSalesperson("");
-    } catch (err) {
-      setCreateError(err instanceof Error ? err.message : "Failed to create company");
+    } catch {
+      // A thrown message is replaced by an opaque one in production builds.
+      setCreateError("The company could not be created. Try again in a moment.");
     } finally {
       setCreating(false);
     }

@@ -4,7 +4,7 @@ import "server-only";
 import prisma from "@/lib/prisma";
 
 /** A registration's attendant uuid as printed in its barcode: 32 hex digits, no hyphens. */
-function uuidToBarcode(uuid: string): string {
+export function uuidToBarcode(uuid: string): string {
   return uuid.replace(/-/g, "").toLowerCase();
 }
 

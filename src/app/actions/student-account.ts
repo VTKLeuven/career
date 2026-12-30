@@ -121,16 +121,18 @@ export async function changePasswordAction(input: {
  * Deletes the student's own account and signs them out. The confirmation
  * dialog lives in the page; this is the point of no return.
  *
- * `deleteStudent()` also removes their liked companies and matching responses.
- * An SSO student who signs in with their VTK account again simply gets a new,
- * empty account.
+ * `deleteStudent()` also removes their form responses, CVs, company scans,
+ * CV-book favourites and screenings, check-ins, liked companies and matching
+ * responses. An SSO student who signs in with their VTK account again simply
+ * gets a new, empty account.
  */
 export async function deleteOwnAccountAction(): Promise<Result> {
   const student = await getStudentFromCookies();
   if (!student) return { ok: false, error: "You are not signed in." };
 
+  let removed: Awaited<ReturnType<typeof deleteStudent>>;
   try {
-    await deleteStudent(Number(student.id));
+    removed = await deleteStudent(Number(student.id));
   } catch (error) {
     await logSystemEvent({
       source: "student_accounts",
@@ -148,7 +150,7 @@ export async function deleteOwnAccountAction(): Promise<Result> {
     event: "account_deleted",
     message: `Student ${student.id} deleted their own account`,
     studentId: student.id,
-    details: { viaSso: Boolean(student.sso_subject) },
+    details: { viaSso: Boolean(student.sso_subject), removed },
   });
 
   // Sign out, and drop the SSO hint so `/student-login` does not bounce them

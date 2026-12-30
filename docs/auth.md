@@ -305,7 +305,9 @@ claim only seeds it until the student picks one. Nothing reads it yet — it is
 meant for mails and form pre-filling.
 
 Deleting goes through an "are you sure?" dialog, then `deleteStudent()`
-(which also removes liked companies and matching responses), clears the
+(which also removes their form responses, CVs, company scans, CV-book
+favourites and screenings, check-ins, liked companies and matching responses
+— [data-model.md](data-model.md#deleting-a-student)), clears the
 session and the `student_sso` hint, and logs `student_accounts/account_deleted`.
 An SSO student who signs in again starts with a new, empty account.
 

@@ -383,8 +383,9 @@ export function DeleteAccountCard({ viaSso }: { viaSso: boolean }) {
       <CardHeader>
         <CardTitle className="text-red-700 dark:text-red-400">Delete account</CardTitle>
         <CardDescription>
-          Permanently removes your account, your liked companies and your matching answers from
-          VTK Career. This cannot be undone.
+          Permanently removes your account and everything linked to it from VTK Career: your
+          form answers and event registrations, your CVs, company scans of your QR code, your
+          liked companies and your matching answers. This cannot be undone.
           {viaSso && " Your VTK account on vtk.be is not affected."}
         </CardDescription>
       </CardHeader>

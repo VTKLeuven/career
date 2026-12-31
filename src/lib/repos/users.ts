@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "crypto";
 import type { CompanyRep } from "@/lib/schema";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getUserFromCookies } from "@/lib/auth-server";
 import { sendEmail } from "@/lib/email";
@@ -40,28 +40,98 @@ function roleId(role: CompanyRep["role"]): string | null {
   return role?.id || null;
 }
 
+/** Who already holds an address, as far as an admin adding an account needs to know. */
+export type EmailOwner = {
+  email: string;
+  status: string;
+  isCompanyRep: boolean;
+  companyId: string | null;
+  companyName: string | null;
+};
+
+/**
+ * Thrown by createRep() when the address already belongs to an account
+ * (`users.email` is unique). Server actions must turn it into a returned error
+ * with messageFor(): Next replaces the message of anything a server action
+ * throws with an opaque "Server Components render" error in production builds,
+ * which is all the admin saw before (BR-74).
+ */
+export class EmailTakenError extends Error {
+  constructor(readonly owner: EmailOwner) {
+    super("A user with this email already exists");
+    this.name = "EmailTakenError";
+  }
+
+  /**
+   * What the admin should do, given the company they were adding the account
+   * to -- none when the company is being created in the same step.
+   */
+  messageFor(companyId?: string | null): string {
+    const { email, status, isCompanyRep, companyId: ownerCompanyId, companyName } = this.owner;
+    const linkIt = companyId
+      ? "move that account to this company in User Management"
+      : "leave the representative empty and move that account to the new company in User Management afterwards";
+    if (!isCompanyRep) {
+      return `${email} already belongs to a VTK staff account. Use a different e-mail address for this representative.`;
+    }
+    if (status === "archived") {
+      return `${email} belongs to an archived account. Reactivate it in User Management (set its status and company), or use a different e-mail address.`;
+    }
+    if (companyId && ownerCompanyId === companyId) {
+      return `${email} is already a representative of this company. Find them in the list to resend the invite, or use Edit to set a password.`;
+    }
+    if (ownerCompanyId) {
+      return `An account with ${email} already exists for ${companyName ?? "another company"}. An e-mail address can only have one account: use a different address, or ${linkIt}.`;
+    }
+    return `An account with ${email} already exists but is not linked to any company. Use a different e-mail address, or ${linkIt}.`;
+  }
+}
+
+async function findEmailOwner(email: string): Promise<EmailOwner | null> {
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { email: true, status: true, role_id: true, company_id: true, company: { select: { name: true } } },
+  });
+  if (!user) return null;
+  return {
+    email: user.email ?? email,
+    status: user.status,
+    isCompanyRep: user.role_id === COMPANY_REP_ROLE_ID,
+    companyId: user.company_id,
+    companyName: user.company?.name ?? null,
+  };
+}
+
+/** Throws EmailTakenError when the address is in use. */
 export async function createRep(payload: Partial<CompanyRep>) {
   await requireUser();
   if (!payload.email) throw new Error("Email is required");
 
   const email = payload.email.trim().toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    throw new Error("A user with this email already exists");
-  }
+  const existing = await findEmailOwner(email);
+  if (existing) throw new EmailTakenError(existing);
 
-  return prisma.user.create({
-    data: {
-      email,
-      role_id: roleId(payload.role) || COMPANY_REP_ROLE_ID,
-      status: "invited",
-      first_name: payload.first_name || null,
-      last_name: payload.last_name || null,
-      title: payload.title || null,
-      tel: payload.tel || null,
-      company_id: payload.company?.id || null,
-    },
-  });
+  try {
+    return await prisma.user.create({
+      data: {
+        email,
+        role_id: roleId(payload.role) || COMPANY_REP_ROLE_ID,
+        status: "invited",
+        first_name: payload.first_name || null,
+        last_name: payload.last_name || null,
+        title: payload.title || null,
+        tel: payload.tel || null,
+        company_id: payload.company?.id || null,
+      },
+    });
+  } catch (error) {
+    // Two creates racing past the check above: the unique index decides.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const owner = await findEmailOwner(email);
+      if (owner) throw new EmailTakenError(owner);
+    }
+    throw error;
+  }
 }
 
 /** Minimal user list for relation dropdowns (e.g. picking a speaker's representative). */

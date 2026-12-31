@@ -1,7 +1,8 @@
 // app/actions/companies.ts
 "use server";
 import { listCompanies, getCompanyById, createCompany, updateCompany, getCompaniesForEvent, setPrimaryContact, PrimaryContactError } from "@/lib/repos/company";
-import { createRep, updateRep, waitForApproval, deleteUser, fetchPendingApprovalRequests, findUserByEmail, userEmailExists, setUserCompany, setUserStatusAndRole, getUserContact, getCompanyUserRequest, setCompanyUserRequestStatus, type PendingApprovalRequest } from "@/lib/repos/users";
+import { createRep, updateRep, waitForApproval, deleteUser, fetchPendingApprovalRequests, findUserByEmail, userEmailExists, setUserCompany, setUserStatusAndRole, getUserContact, getCompanyUserRequest, setCompanyUserRequestStatus, EmailTakenError, type PendingApprovalRequest } from "@/lib/repos/users";
+import type { ActionResult } from "@/components/admin/types";
 import { Company, CompanyRep, type UserSummary } from "@/lib/schema";
 import { sendEmail } from "@/lib/email";
 import { uploadFile } from "@/lib/file-storage";
@@ -333,7 +334,12 @@ export async function fetchSpeakersForCompanyAction(companyId: string) {
   return (await getSpeakersForCompany(companyId)).map(toPublicSpeaker);
 }
 
-export async function createCompanyAction(companyPayload: Partial<Company>, repPayload?: Partial<CompanyRep>) {
+/**
+ * A taken representative address comes back as `{ success: false, error }` --
+ * a thrown message would reach the dialog as Next's opaque production error
+ * (BR-74). The rep is created first, so nothing is written in that case.
+ */
+export async function createCompanyAction(companyPayload: Partial<Company>, repPayload?: Partial<CompanyRep>): Promise<ActionResult> {
   await requireAdminUser();
 
   if (repPayload && (repPayload.email || repPayload.first_name || repPayload.last_name)) {
@@ -341,6 +347,10 @@ export async function createCompanyAction(companyPayload: Partial<Company>, repP
     try {
       newRep = await createRep(repPayload);
     } catch (err) {
+      if (err instanceof EmailTakenError) {
+        console.warn("[createCompanyAction] Representative address already in use:", repPayload.email);
+        return { success: false, error: err.messageFor() };
+      }
       console.error("[createCompanyAction] Failed to create representative:", repPayload.email, err);
       throw err instanceof Error ? err : new Error("Failed to create representative");
     }
@@ -418,9 +428,10 @@ export async function createCompanyAction(companyPayload: Partial<Company>, repP
       }
     }
 
-    return createdCompany;
+    return { success: true, data: { id: createdCompany.id } };
   }
-  return await createCompany(companyPayload);
+  const createdCompany = await createCompany(companyPayload);
+  return { success: true, data: { id: createdCompany.id } };
 }
 
 /**
@@ -428,31 +439,35 @@ export async function createCompanyAction(companyPayload: Partial<Company>, repP
  * choose their own password. With `options.password` the admin sets it instead:
  * the account is active straight away and no mail is sent, so the address only
  * has to be well-formed -- it need not reach a real inbox.
+ *
+ * Failures come back as `{ success: false, error }` rather than a throw: Next
+ * hides a thrown message in production, so the dialog could only show its
+ * opaque "Server Components render" error (BR-74).
  */
 export async function createCompanyRepAction(
   companyId: string,
   repPayload: Partial<CompanyRep>,
   options?: { password?: string }
-) {
+): Promise<ActionResult> {
   const admin = await requireAdminUser();
-  if (!repPayload) return null;
+  if (!repPayload) return { success: false, error: "No representative details were sent." };
   const password = options?.password;
-  if (password !== undefined) {
-    if (!repPayload.email || !EMAIL_SHAPE.test(repPayload.email.trim())) {
-      throw new Error("Enter a valid email address");
-    }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      throw new Error(`The password needs at least ${MIN_PASSWORD_LENGTH} characters`);
-    }
+  if (!repPayload.email || !EMAIL_SHAPE.test(repPayload.email.trim())) {
+    return { success: false, error: "Enter a valid e-mail address." };
+  }
+  if (password !== undefined && password.length < MIN_PASSWORD_LENGTH) {
+    return { success: false, error: `The password needs at least ${MIN_PASSWORD_LENGTH} characters.` };
   }
   let newRep: any;
   try {
     newRep = await createRep(repPayload);
   } catch (err) {
+    if (err instanceof EmailTakenError) {
+      console.warn("[createCompanyRepAction] Address already in use:", repPayload.email);
+      return { success: false, error: err.messageFor(companyId) };
+    }
     console.error("[createCompanyRepAction] Failed to create representative:", repPayload.email, err);
-    // The password dialog waits for the result and shows why, e.g. a taken address.
-    if (password !== undefined) throw err instanceof Error ? err : new Error("Failed to create representative");
-    return null;
+    return { success: false, error: "The representative could not be created. Try again in a moment." };
   }
 
   await updateRep(newRep.id, {
@@ -463,7 +478,7 @@ export async function createCompanyRepAction(
 
   const company = await loadCompanyById(companyId);
 
-  if (!company) { return; }
+  if (!company) return { success: false, error: "That company no longer exists." };
 
   // Build representatives array as string IDs
   let representativeIds: string[] = [];
@@ -480,7 +495,7 @@ export async function createCompanyRepAction(
 
   console.log(representativeIds)
 
-  const result = await updateCompanyAction(companyId, { representatives: representativeIds as unknown as CompanyRep[] });
+  await updateCompanyAction(companyId, { representatives: representativeIds as unknown as CompanyRep[] });
 
   if (password !== undefined) {
     await setUserPassword(newRep.id, await argon2.hash(password, { type: argon2.argon2id }));
@@ -491,7 +506,7 @@ export async function createCompanyRepAction(
       message: `${admin.email} set the password of ${newRep.email} (new account)`,
       details: { admin: admin.email, email: newRep.email, user_id: newRep.id, company: company.name, new_account: true },
     });
-    return result;
+    return { success: true, data: { id: newRep.id as string } };
   }
 
   // Send invitation email to the representative
@@ -543,7 +558,7 @@ export async function createCompanyRepAction(
     }
   }
 
-  return result;
+  return { success: true, data: { id: newRep.id as string } };
 }
 
 export async function requestRepAction(repPayload: Partial<CompanyRep>) {
@@ -1689,7 +1704,11 @@ export async function processCompaniesCSVAction(formData: FormData): Promise<{
 
           // Create company
           try {
-            await createCompanyAction(company, rep);
+            const result = await createCompanyAction(company, rep);
+            if (!result.success) {
+              errors.push(`Row ${rowIndex + 2} (${companyName}): ${result.error ?? "Failed to create company"}`);
+              continue;
+            }
             created++;
             createdCompanies.push(companyName);
             // Add to existing set to avoid duplicate checks

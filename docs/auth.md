@@ -29,7 +29,11 @@ An admin adding a representative on a company page can skip the invite and set
 the password themselves (`createCompanyRepAction(..., { password })` →
 `setUserPassword()`). The account is `active` at once and nothing is mailed, so
 the address only has to be well-formed, not a real inbox — meant for shared or
-placeholder accounts. Password resets still mail that address, so a forgotten
+placeholder accounts. Either way, an address that already has an account is
+refused with a message saying whose it is (this company, another company, no
+company, staff) and what to do; `users.email` is unique, and removing a
+representative archives the account and renames its address
+(`+archived-<time>`), so a removed rep's address is free again. Password resets still mail that address, so a forgotten
 password on a fake address is recovered by an admin instead:
 
 - **One account.** The user edit panel (`/admin/users`, and Edit on a

@@ -423,6 +423,26 @@ row's UUID. Served through `src/app/api/files/[fileId]`.
 has no relations on purpose: `student_id` is a plain integer so a log line
 outlives the student it mentions and never blocks deleting one.
 
+## Deleting a student
+
+`deleteStudent()` (`repos/students.ts`) is the GDPR erasure behind both delete
+buttons — the admin students table and `/student/account`. Nothing about a
+student cascades in the database: every FK into `students`, `form_responses`
+and `files` is `ON DELETE SET NULL`, and a form response is tied to its
+student only through `data._student_id` (older rows `data.student_id`). So the
+function deletes, in one transaction, the student's form responses and what
+hangs off them — `attendant_scans`, `cv_book_favourites`,
+`cv_book_screenings`, and `event_checkins` whose barcode is a response's
+attendant uuid — plus matching answers, liked companies and the student row.
+
+Uploads found in those responses (CVs and any other file field) lose their
+`files` row, and their bytes after the commit, **only if nothing else refers to
+them**: no FK from another table, no `users.avatar`, no other response's
+answers. Deleting a shared file would silently blank a company logo or event
+image. A company form response that happens to carry a `_student_id` is the
+company's record and stays, with the `_student_*` keys stripped. System logs
+are left to the 90-day pruning, as above.
+
 ## Conventions
 
 - Table names are `@@map`ped to snake_case plurals; Prisma model names are

@@ -52,7 +52,7 @@ const NOT_ARCHIVED = { OR: [{ archived: null }, { archived: false }] };
  * filters compile to jsonb operators and silently match nothing against a
  * `json` column.
  */
-function studentIdMatch(studentId: string | number) {
+export function studentIdMatch(studentId: string | number) {
   const asString = String(studentId);
   const asNumber = Number(studentId);
   const alternatives: Prisma.FormResponseWhereInput[] = [

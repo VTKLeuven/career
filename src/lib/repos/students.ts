@@ -4,6 +4,9 @@ import { randomBytes, createHash } from "crypto";
 import type { Student } from "@/lib/schema";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { discardStoredBytes } from "@/lib/file-storage";
+import { uuidToBarcode } from "@/lib/repos/checkins";
+import { studentIdMatch } from "@/lib/repos/forms";
 
 type StudentRow = Awaited<ReturnType<typeof prisma.student.findUnique>>;
 
@@ -110,17 +113,203 @@ export async function updateStudent(id: number, payload: Record<string, any>): P
   return shapeStudent(row);
 }
 
-/** Removes the student and all of their matching/company associations. */
-export async function deleteStudent(id: number): Promise<void> {
-  await prisma.$transaction([
-    prisma.studentMatchingResponseCompany.deleteMany({
-      where: { studentMatchingResponse: { student_id: id } },
-    }),
-    prisma.studentMatchingResponse.deleteMany({ where: { student_id: id } }),
-    prisma.companyMatchingResponseStudent.deleteMany({ where: { students_id: id } }),
-    prisma.studentCompany.deleteMany({ where: { students_id: id } }),
-    prisma.student.delete({ where: { id } }),
-  ]);
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Every UUID-shaped string in a response's answers. An upload field (the CV
+ * book's `student_cv_field` among them) stores its file id as a string or an
+ * array of strings; anything here that is not a row in `files` drops out
+ * when the candidates are looked up.
+ */
+function collectUuids(value: unknown, into: Set<string>): void {
+  if (typeof value === "string") {
+    if (UUID_PATTERN.test(value)) into.add(value.toLowerCase());
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectUuids(item, into);
+  } else if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectUuids(item, into);
+  }
+}
+
+export type DeletedStudentSummary = {
+  responses: number;
+  anonymizedCompanyResponses: number;
+  scans: number;
+  favourites: number;
+  screenings: number;
+  checkins: number;
+  files: number;
+};
+
+/**
+ * Removes a student and the personal data hanging off their account (GDPR
+ * erasure, BR-75). Both "delete" buttons — the admin students table and the
+ * student's own account page — end here.
+ *
+ * What goes, in one transaction:
+ * - their form responses: event registrations, CV-book submissions and every
+ *   other form sent while signed in. The only link is `data._student_id`
+ *   (older rows: `data.student_id`), see studentIdMatch(); `form_responses`
+ *   has no student column.
+ * - what hangs off those responses: company scans and comments
+ *   (`attendant_scans`), CV-book favourites and screenings, and door
+ *   check-ins (`event_checkins.barcode` is the attendant uuid without
+ *   hyphens). Every FK into `form_responses` is ON DELETE SET NULL, so the
+ *   database would orphan these rather than remove them — they are deleted
+ *   explicitly, before the responses.
+ * - liked companies and matching answers, as before.
+ * - the `files` rows of their uploads (CVs), once nothing else refers to
+ *   them; the bytes on disk follow after the commit.
+ *
+ * A *company* form response a signed-in student happened to submit (it has a
+ * `company_id`) is the company's record — a booking, an order — so it stays,
+ * with the `_student_*` copies of their details stripped out.
+ *
+ * `system_logs` is left alone on purpose: a log line must outlive the row it
+ * mentions (see the SystemLog model) and is pruned after
+ * SYSTEM_LOG_RETENTION_DAYS anyway.
+ */
+export async function deleteStudent(id: number): Promise<DeletedStudentSummary> {
+  const { summary, diskNames } = await prisma.$transaction(
+    async (tx) => {
+      const linked = await tx.formResponse.findMany({
+        where: studentIdMatch(id),
+        select: { id: true, attendant_uuid: true, company_id: true, data: true },
+      });
+      const own = linked.filter((r) => !r.company_id);
+      const companyResponses = linked.filter((r) => r.company_id);
+
+      const responseIds = own.map((r) => r.id);
+      const attendantUuids = own
+        .map((r) => r.attendant_uuid)
+        .filter((uuid): uuid is string => Boolean(uuid));
+      const candidateFileIds = new Set<string>();
+      for (const r of own) collectUuids(r.data, candidateFileIds);
+
+      // A scan keeps its attendant uuid even if the FK was ever nulled, so
+      // match on both. Check-ins store the barcode as the scanner sent it,
+      // hence case-insensitive, and in both spellings for good measure.
+      const scans = await tx.attendantScan.deleteMany({
+        where: {
+          OR: [
+            { form_response_id: { in: responseIds } },
+            { attendant_uuid: { in: attendantUuids } },
+          ],
+        },
+      });
+      const favourites = await tx.cvBookFavourite.deleteMany({
+        where: { form_response: { in: responseIds } },
+      });
+      const screenings = await tx.cvBookScreening.deleteMany({
+        where: { form_response: { in: responseIds } },
+      });
+      const checkins = attendantUuids.length
+        ? await tx.eventCheckin.deleteMany({
+            where: {
+              OR: attendantUuids.flatMap((uuid) => [
+                { barcode: { equals: uuidToBarcode(uuid), mode: "insensitive" as const } },
+                { barcode: { equals: uuid, mode: "insensitive" as const } },
+              ]),
+            },
+          })
+        : { count: 0 };
+      const responses = await tx.formResponse.deleteMany({ where: { id: { in: responseIds } } });
+
+      for (const r of companyResponses) {
+        const data = { ...(r.data as Record<string, unknown>) };
+        for (const key of Object.keys(data)) {
+          if (key.startsWith("_student_") || key === "student_id") delete data[key];
+        }
+        await tx.formResponse.update({ where: { id: r.id }, data: { data: data as Prisma.InputJsonValue } });
+      }
+
+      await tx.studentMatchingResponseCompany.deleteMany({
+        where: { studentMatchingResponse: { student_id: id } },
+      });
+      await tx.studentMatchingResponse.deleteMany({ where: { student_id: id } });
+      await tx.companyMatchingResponseStudent.deleteMany({ where: { students_id: id } });
+      await tx.studentCompany.deleteMany({ where: { students_id: id } });
+      await tx.student.delete({ where: { id } });
+
+      // Their uploads, unless anything else still points at the file: every
+      // FK into `files` is ON DELETE SET NULL, so deleting a shared file
+      // would silently blank a company logo or an event page image. Checked
+      // after the responses are gone, so only other people's references
+      // count. Keep this list in step with the relations on the File model.
+      const ids = [...candidateFileIds];
+      const files = ids.length
+        ? await tx.file.findMany({
+            where: { id: { in: ids } },
+            select: {
+              id: true,
+              filename_disk: true,
+              _count: {
+                select: {
+                  careerEventPages: true,
+                  imageIdCareerEventPages: true,
+                  careerEvents: true,
+                  companies: true,
+                  pageImageCompanies: true,
+                  drinks: true,
+                  faculties: true,
+                  floorplans: true,
+                  svgFileFloorplans: true,
+                  masters: true,
+                  schedules: true,
+                  signageMedias: true,
+                },
+              },
+            },
+          })
+        : [];
+      const unreferenced = files.filter((f) => Object.values(f._count).every((n) => n === 0));
+      const unreferencedIds = unreferenced.map((f) => f.id);
+      const stillUsed = new Set<string>();
+      if (unreferencedIds.length) {
+        // `users.avatar` holds a file id without an FK; another response
+        // (someone else's, or a company response kept above) may carry the
+        // same id in its answers.
+        const avatars = await tx.user.findMany({
+          where: { avatar: { in: unreferencedIds } },
+          select: { avatar: true },
+        });
+        for (const a of avatars) if (a.avatar) stillUsed.add(a.avatar);
+        const inResponses = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT f.id FROM unnest(${unreferencedIds}::text[]) AS f(id)
+          WHERE EXISTS (
+            SELECT 1 FROM form_responses r WHERE r.data::text LIKE '%"' || f.id || '"%'
+          )`;
+        for (const row of inResponses) stillUsed.add(row.id);
+      }
+      const doomed = unreferenced.filter((f) => !stillUsed.has(f.id));
+      await tx.file.deleteMany({ where: { id: { in: doomed.map((f) => f.id) } } });
+
+      return {
+        summary: {
+          responses: responses.count,
+          anonymizedCompanyResponses: companyResponses.length,
+          scans: scans.count,
+          favourites: favourites.count,
+          screenings: screenings.count,
+          checkins: checkins.count,
+          files: doomed.length,
+        },
+        diskNames: doomed.map((f) => f.filename_disk).filter((name): name is string => Boolean(name)),
+      };
+    },
+    // The reference check scans form_responses' answers; give it room.
+    { timeout: 30_000 }
+  );
+
+  // Disk last: the rows are committed, so a failure here leaves unreachable
+  // bytes behind rather than a student half deleted.
+  for (const name of diskNames) {
+    await discardStoredBytes(name).catch((error) => {
+      console.error(`[deleteStudent] Could not remove upload ${name} from disk:`, error);
+    });
+  }
+
+  return summary;
 }
 
 /** What the SSO flow hands over. Mirrors `SsoProfile` in `lib/vtk-sso-claims.ts`. */
